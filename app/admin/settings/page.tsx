@@ -7,8 +7,11 @@ import { DataManagementCard } from '@/components/admin/DataManagementCard';
 export default function AdminSettingsPage() {
   const [commission, setCommission] = useState(15);
   const [gst, setGst] = useState(18);
-  const [defaultMinBid, setDefaultMinBid] = useState(100);
-  const [defaultIncrement, setDefaultIncrement] = useState(10);
+  const [defaultMinBid, setDefaultMinBid] = useState(10);
+  const [defaultIncrement, setDefaultIncrement] = useState(1);
+  const [maxSponsoredPositions, setMaxSponsoredPositions] = useState(3);
+  const [campaignDurationDays, setCampaignDurationDays] = useState(30);
+  const [organicPageSize, setOrganicPageSize] = useState(20);
   const [outbidAlerts, setOutbidAlerts] = useState(true);
   const [maintenance, setMaintenance] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -23,10 +26,13 @@ export default function AdminSettingsPage() {
           if (data.settings) {
             setCommission(data.settings.platformCommissionPercent);
             setGst(data.settings.gstPercent);
-            setDefaultMinBid(data.settings.defaultMinBidPaise / 100);
-            setDefaultIncrement(data.settings.defaultIncrementPaise / 100);
-            setOutbidAlerts(data.settings.instantOutbidAlerts);
-            setMaintenance(data.settings.maintenanceMode);
+            setDefaultMinBid((data.settings.defaultMinBidPaise || 1000) / 100);
+            setDefaultIncrement((data.settings.defaultBidIncrementPaise || data.settings.defaultIncrementPaise || 100) / 100);
+            setMaxSponsoredPositions(data.settings.maxSponsoredPositions ?? 3);
+            setCampaignDurationDays(data.settings.campaignDurationDays ?? 30);
+            setOrganicPageSize(data.settings.organicPageSize ?? 20);
+            setOutbidAlerts(data.settings.instantOutbidAlerts ?? true);
+            setMaintenance(data.settings.maintenanceMode ?? false);
           }
         }
       } catch (e) {
@@ -47,7 +53,10 @@ export default function AdminSettingsPage() {
           platformCommissionPercent: commission,
           gstPercent: gst,
           defaultMinBidPaise: defaultMinBid * 100,
-          defaultIncrementPaise: defaultIncrement * 100,
+          defaultBidIncrementPaise: defaultIncrement * 100,
+          maxSponsoredPositions,
+          campaignDurationDays,
+          organicPageSize,
           instantOutbidAlerts: outbidAlerts,
           maintenanceMode: maintenance,
         }),
@@ -151,6 +160,62 @@ export default function AdminSettingsPage() {
                 onChange={(e) => setDefaultIncrement(Number(e.target.value))}
                 className="w-full px-3 py-2 border border-neutral-300 rounded-lg font-mono focus:ring-2 focus:ring-neutral-900 focus:outline-none"
               />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-4 pt-2 border-t border-neutral-100">
+            <div>
+              <label htmlFor="settings-max-sponsored" className="block font-semibold text-neutral-700 mb-1">
+                Max Sponsored Positions
+              </label>
+              <input
+                id="settings-max-sponsored"
+                type="number"
+                min="1"
+                max="10"
+                value={maxSponsoredPositions}
+                onChange={(e) => setMaxSponsoredPositions(Number(e.target.value))}
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg font-mono focus:ring-2 focus:ring-neutral-900 focus:outline-none"
+              />
+              <span className="text-[11px] text-neutral-400 mt-1 block">
+                Default: 3 sponsored slots
+              </span>
+            </div>
+
+            <div>
+              <label htmlFor="settings-duration-days" className="block font-semibold text-neutral-700 mb-1">
+                Campaign Duration (Days)
+              </label>
+              <input
+                id="settings-duration-days"
+                type="number"
+                min="1"
+                max="365"
+                value={campaignDurationDays}
+                onChange={(e) => setCampaignDurationDays(Number(e.target.value))}
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg font-mono focus:ring-2 focus:ring-neutral-900 focus:outline-none"
+              />
+              <span className="text-[11px] text-neutral-400 mt-1 block">
+                Default: 30 days (monthly)
+              </span>
+            </div>
+
+            <div>
+              <label htmlFor="settings-organic-page-size" className="block font-semibold text-neutral-700 mb-1">
+                Organic Results Per Page
+              </label>
+              <input
+                id="settings-organic-page-size"
+                type="number"
+                min="5"
+                max="100"
+                value={organicPageSize}
+                onChange={(e) => setOrganicPageSize(Number(e.target.value))}
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg font-mono focus:ring-2 focus:ring-neutral-900 focus:outline-none"
+              />
+              <span className="text-[11px] text-neutral-400 mt-1 block">
+                Default: 20 per page
+              </span>
             </div>
           </div>
 

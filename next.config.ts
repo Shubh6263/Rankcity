@@ -86,7 +86,11 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  webpack: (config, {dev}) => {
+  webpack: (config, {dev, isServer}) => {
+    config.output = {
+      ...config.output,
+      globalObject: 'globalThis',
+    };
     // HMR is disabled in AI Studio via DISABLE_HMR env var.
     // Do not modify—file watching is disabled to prevent flickering during agent edits.
     if (dev && process.env.DISABLE_HMR === 'true') {

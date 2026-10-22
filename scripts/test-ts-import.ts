@@ -1,0 +1,2 @@
+// Test script placeholder
+export {};

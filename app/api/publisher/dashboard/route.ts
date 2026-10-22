@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const publisherId = searchParams.get('publisherId') || searchParams.get('ownerId');
@@ -11,7 +14,7 @@ export async function GET(req: NextRequest) {
 
   const businesses = db.getBusinesses(publisherId);
   const campaigns = db.campaigns.filter((c) => c.publisherId === publisherId);
-  const activeCampaigns = campaigns.filter((c) => c.status === 'active');
+  const activeCampaigns = campaigns.filter((c) => c.status === 'active' || c.status === 'ACTIVE');
   const wallet = db.getWallet(publisherId);
   const notifications = db.getNotifications(publisherId);
 
@@ -58,9 +61,10 @@ export async function GET(req: NextRequest) {
           (cand.status === 'active' || cand.status === 'ACTIVE') &&
           cand.currentRank === 1
       );
-      const highestPaise = leader ? leader.maxBidPaise : c.maxBidPaise;
-      const increment = cat?.bidIncrementPaise || db.settings.defaultIncrementPaise;
-      const minNextPaise = Math.max(highestPaise + increment, cat?.minBidPaise || 1000);
+      // Req 8: Never expose competitor maximum bids; use effective bid
+      const highestPaise = leader ? leader.effectiveBidPaise : c.effectiveBidPaise;
+      const increment = cat?.bidIncrementPaise || db.settings.defaultBidIncrementPaise;
+      const minNextPaise = Math.max(highestPaise + increment, cat?.minBidPaise || db.settings.defaultMinBidPaise);
 
       return {
         ...c,
@@ -79,5 +83,9 @@ export async function GET(req: NextRequest) {
     websites: businesses, // compatibility alias
     recentBids: myBids,
     notifications,
+  }, {
+    headers: {
+      'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+    },
   });
 }

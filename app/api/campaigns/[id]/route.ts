@@ -43,9 +43,28 @@ export async function PUT(
     }
 
     if (status) {
-      if (['active', 'paused', 'expired', 'completed'].includes(status)) {
-        campaign.status = status as 'active' | 'paused' | 'expired' | 'completed';
-      } else if (status === 'ended') {
+      const normalizedStatus = String(status).toUpperCase();
+      if (normalizedStatus === 'ACTIVE') {
+        // Req 9: A campaign can become active ONLY after its payment is confirmed.
+        const isPaymentConfirmed =
+          campaign.status === 'PAYMENT_CONFIRMED' ||
+          campaign.status === 'ACTIVE' ||
+          campaign.status === 'active' ||
+          campaign.status === 'OUTBID' ||
+          campaign.status === 'PAUSED' ||
+          campaign.status === 'paused';
+        if (!isPaymentConfirmed) {
+          return NextResponse.json(
+            { error: 'Campaign can become active only after its payment is confirmed (Req 9).' },
+            { status: 400 }
+          );
+        }
+        campaign.status = 'ACTIVE';
+      } else if (normalizedStatus === 'PAUSED') {
+        campaign.status = 'PAUSED';
+      } else if (normalizedStatus === 'EXPIRED') {
+        campaign.status = 'expired';
+      } else if (normalizedStatus === 'COMPLETED' || normalizedStatus === 'ENDED') {
         campaign.status = 'completed';
       }
     }

@@ -19,6 +19,7 @@ import {
   Eye,
   CheckCircle2,
 } from 'lucide-react';
+import { subscribePaymentUpdates } from '@/lib/events';
 
 interface BusinessDashboardData {
   stats: {
@@ -50,7 +51,7 @@ interface BusinessDashboardData {
 }
 
 export default function BusinessOwnerDashboard() {
-  const { currentUser, isLoaded } = useAuth();
+  const { currentUser, isLoaded, refreshUserData } = useAuth();
   const [data, setData] = useState<BusinessDashboardData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -68,7 +69,9 @@ export default function BusinessOwnerDashboard() {
       return;
     }
     try {
-      const res = await fetch(`/api/publisher/dashboard?publisherId=${currentUser.id}`);
+      const res = await fetch(`/api/publisher/dashboard?publisherId=${currentUser.id}&_t=${Date.now()}`, {
+        cache: 'no-store',
+      });
       if (res.ok) {
         const json = await res.json();
         setData(json);
@@ -83,6 +86,35 @@ export default function BusinessOwnerDashboard() {
   useEffect(() => {
     fetchDashboardData();
   }, [fetchDashboardData]);
+
+  // Subscribe to real-time payment/wallet sync and tab focus
+  useEffect(() => {
+    const unsubscribe = subscribePaymentUpdates(() => {
+      fetchDashboardData();
+      refreshUserData();
+    });
+
+    const handleFocus = () => {
+      fetchDashboardData();
+      refreshUserData();
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchDashboardData();
+        refreshUserData();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [fetchDashboardData, refreshUserData]);
 
   if (isLoading) {
     return (
@@ -123,7 +155,15 @@ export default function BusinessOwnerDashboard() {
     <div className="space-y-6">
       {/* If new user has no business listed yet: Friendly Onboarding Welcome Screen */}
       {businesses.length === 0 ? (
-        <div className="bg-gradient-to-br from-blue-600 via-indigo-600 to-blue-800 text-white rounded-3xl p-8 sm:p-10 shadow-lg border border-blue-500/30">
+        <div
+            className="text-white rounded-3xl p-8 sm:p-10 shadow-lg overflow-hidden"
+            style={{
+              backgroundImage: 'url(/banner.png)',
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              backgroundRepeat: 'no-repeat',
+            }}
+          >
           <div className="max-w-2xl space-y-4">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-semibold tracking-wide">
               <Sparkles className="w-3.5 h-3.5 text-amber-300" /> Welcome to RankCity, {currentUser.name || 'Partner'}!

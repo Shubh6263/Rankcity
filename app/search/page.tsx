@@ -8,7 +8,7 @@ import { Footer } from '@/components/layout/Footer';
 import { RoleSwitcherBar } from '@/components/shared/RoleSwitcherBar';
 import { BusinessCard } from '@/components/business/BusinessCard';
 import { BusinessListSkeleton } from '@/components/business/BusinessCardSkeleton';
-import { Business, Category, LocationHierarchy } from '@/types';
+import { Business, Category, LocationHierarchy, Campaign } from '@/types';
 import { useUserLocation, calculateDistanceKm } from '@/lib/location/context';
 import { CITIES_DIRECTORY } from '@/lib/location/cities';
 import {
@@ -48,6 +48,7 @@ function SearchResultsContent() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [locations, setLocations] = useState<LocationHierarchy[]>([]);
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isMapView, setIsMapView] = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
@@ -75,19 +76,22 @@ function SearchResultsContent() {
     // 2. Fresh background revalidation from API
     async function loadData() {
       try {
-        const [bRes, cRes] = await Promise.all([
+        const [bRes, cRes, campRes] = await Promise.all([
           fetch('/api/businesses'),
           fetch('/api/categories'),
+          fetch('/api/campaigns'),
         ]);
         if (bRes.ok && cRes.ok) {
           const b = await bRes.json();
           const c = await cRes.json();
+          const camps = campRes.ok ? (await campRes.json()).campaigns || [] : [];
           const bizs = b.businesses || [];
           const cats = c.categories || [];
           const locs = c.locations || [];
           setBusinesses(bizs);
           setCategories(cats);
           setLocations(locs);
+          setCampaigns(camps);
           setCachedBusinesses(bizs);
           setCachedCategories(cats, locs);
         }
@@ -116,20 +120,21 @@ function SearchResultsContent() {
     const q = query.toLowerCase().trim();
     const matchesQ =
       !q ||
-      b.name.toLowerCase().includes(q) ||
-      b.description.toLowerCase().includes(q) ||
-      (b.services && b.services.some((s) => s.toLowerCase().includes(q))) ||
-      (b.locality && b.locality.toLowerCase().includes(q)) ||
-      b.city.toLowerCase().includes(q);
+      (b.name ? b.name.toLowerCase().includes(q) : false) ||
+      (b.description ? b.description.toLowerCase().includes(q) : false) ||
+      (b.services && b.services.some((s) => s?.toLowerCase().includes(q))) ||
+      (b.locality ? b.locality.toLowerCase().includes(q) : false) ||
+      (b.city ? b.city.toLowerCase().includes(q) : false);
 
-    const normCity = city.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const bCity = b.city.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const normCity = city ? city.toLowerCase().replace(/[^a-z0-9]/g, '') : '';
+    const bCity = b.city ? b.city.toLowerCase().replace(/[^a-z0-9]/g, '') : '';
     const matchesCity =
       !city ||
+      !normCity ||
       bCity === normCity ||
       bCity.includes(normCity) ||
       normCity.includes(bCity) ||
-      b.locationId.toLowerCase().includes(normCity);
+      (b.locationId ? b.locationId.toLowerCase().includes(normCity) : false);
 
     const matchesRating = selectedRating === null || (b.rating || 0) >= selectedRating;
 
@@ -172,8 +177,8 @@ function SearchResultsContent() {
   return (
     <div className="space-y-6">
       {/* Search Header Bar matching Mockup */}
-      <div className="bg-white border-b border-neutral-200 -mx-4 sm:-mx-6 lg:-mx-8 -mt-10 px-4 sm:px-6 lg:px-8 py-3 sticky top-16 z-40 shadow-xs">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border-b border-neutral-200 -mx-4 sm:-mx-6 lg:-mx-10 -mt-10 px-4 sm:px-6 lg:px-10 py-3 sticky top-16 z-40 shadow-xs">
+        <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-1 items-center gap-2.5 max-w-2xl">
             {/* City Selector with GPS Trigger */}
             <div className="relative shrink-0 flex items-center bg-neutral-50 border border-neutral-200 rounded-xl px-1">
@@ -428,81 +433,125 @@ function SearchResultsContent() {
               </Link>
             </div>
           ) : (
-            <div className="space-y-8">
-              {/* Sponsored Results Section (Top 10 Slots Supported) */}
-              {filtered.slice(0, Math.min(filtered.length, 10)).length > 0 && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-1 rounded-md bg-amber-500/10 text-amber-900 border border-amber-300 text-xs font-bold flex items-center gap-1.5">
-                        <span>🟠 Top Sponsored Businesses</span>
-                      </span>
-                      <span className="text-[11px] text-neutral-400">Positioned by monthly maximum bid</span>
+            (() => {
+              const now = Date.now();
+              const eligibleCampaigns = campaigns
+                .filter(
+                  (c) =>
+                    (c.status === 'active' || c.status === 'ACTIVE') &&
+                    (!c.endDate || new Date(c.endDate).getTime() >= now)
+                )
+                .sort((a, b) => a.currentRank - b.currentRank);
+
+              const sponsoredMatches = eligibleCampaigns
+                .map((c) => {
+                  const match = filtered.find((b) => b.id === (c.businessId || c.websiteId));
+                  if (!match) return null;
+                  return { business: match, campaign: c };
+                })
+                .filter((item): item is { business: Business; campaign: Campaign } => item !== null)
+                .slice(0, 3); // Up to 3 sponsored positions (Req 3, 11)
+
+              const sponsoredIds = new Set(sponsoredMatches.map((s) => s.business.id));
+              const organicMatches = filtered.filter((b) => !sponsoredIds.has(b.id));
+
+              return (
+                <div className="space-y-8">
+                  {/* 1. Verified Sponsored Results Section (Up to 3, only if eligible - Req 3, 4, 11) */}
+                  {sponsoredMatches.length > 0 && (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2.5 py-1 rounded-md bg-amber-500/10 text-amber-900 border border-amber-300 text-xs font-bold flex items-center gap-1.5">
+                            <span>🟠 Verified Sponsored Placements</span>
+                          </span>
+                          <span className="text-[11px] text-neutral-400">Positioned by monthly auction max bid</span>
+                        </div>
+                        <span className="text-[11px] font-semibold text-neutral-500">
+                          Showing {sponsoredMatches.length} sponsored spot{sponsoredMatches.length > 1 ? 's' : ''} (up to 3)
+                        </span>
+                      </div>
+
+                      <div className="space-y-4">
+                        {sponsoredMatches.map(({ business: biz }, idx) => {
+                          const isFav = !!favorites[biz.id];
+                          const rankNum = idx + 1;
+                          const dist =
+                            userCoords && biz.latitude && biz.longitude
+                              ? calculateDistanceKm(
+                                  userCoords.latitude,
+                                  userCoords.longitude,
+                                  biz.latitude,
+                                  biz.longitude
+                                )
+                              : null;
+
+                          return (
+                            <BusinessCard
+                              key={biz.id}
+                              business={biz}
+                              isSponsored={true}
+                              sponsoredRank={rankNum}
+                              distanceKm={dist}
+                              isFavorite={isFav}
+                              onToggleFavorite={(id, e) => toggleFavorite(e, id)}
+                              variant="list"
+                              isPriority={idx < 2}
+                            />
+                          );
+                        })}
+                      </div>
                     </div>
-                    <span className="text-[11px] font-semibold text-neutral-500">
-                      Showing up to 10 verified sponsored spots
-                    </span>
+                  )}
+
+                  {/* 2. Organic Results Section (Independently Ranked - Req 5, 6) */}
+                  <div className="space-y-4 pt-4 border-t border-neutral-200">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold text-neutral-900 flex items-center gap-1.5">
+                          <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                          <span>All Local Businesses (Organic Discovery)</span>
+                        </span>
+                        <span className="text-[11px] text-neutral-400">
+                          Ranked independently by relevance, reviews, and quality
+                        </span>
+                      </div>
+                      <span className="text-xs font-semibold text-neutral-500">
+                        {organicMatches.length} organic result{organicMatches.length !== 1 ? 's' : ''}
+                      </span>
+                    </div>
+
+                    <div className="space-y-4">
+                      {organicMatches.map((biz, idx) => {
+                        const isFav = !!favorites[biz.id];
+                        const dist =
+                          userCoords && biz.latitude && biz.longitude
+                            ? calculateDistanceKm(
+                                userCoords.latitude,
+                                userCoords.longitude,
+                                biz.latitude,
+                                biz.longitude
+                              )
+                            : null;
+
+                        return (
+                          <BusinessCard
+                            key={biz.id}
+                            business={biz}
+                            isSponsored={false}
+                            distanceKm={dist}
+                            isFavorite={isFav}
+                            onToggleFavorite={(id, e) => toggleFavorite(e, id)}
+                            variant="list"
+                            isPriority={idx < 2}
+                          />
+                        );
+                      })}
+                    </div>
                   </div>
-
-                  <div className="space-y-4">
-                    {filtered.slice(0, Math.min(filtered.length, 10)).map((biz, idx) => {
-                      const isFav = !!favorites[biz.id];
-                      const rankNum = idx + 1;
-                      const dist = userCoords && biz.latitude && biz.longitude
-                        ? calculateDistanceKm(userCoords.latitude, userCoords.longitude, biz.latitude, biz.longitude)
-                        : null;
-
-                      return (
-                        <BusinessCard
-                          key={biz.id}
-                          business={biz}
-                          isSponsored={true}
-                          sponsoredRank={rankNum}
-                          distanceKm={dist}
-                          isFavorite={isFav}
-                          onToggleFavorite={(id, e) => toggleFavorite(e, id)}
-                          variant="list"
-                          isPriority={idx < 2}
-                        />
-                      );
-                    })}
-                  </div>
                 </div>
-              )}
-
-              {/* Top Rated Results Section */}
-              <div className="space-y-4 pt-4 border-t border-neutral-200">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-neutral-900 flex items-center gap-1.5">
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    <span>Top Rated Businesses</span>
-                  </span>
-                  <span className="text-[11px] text-neutral-400">Ranked by authentic reviews & quality</span>
-                </div>
-
-                <div className="space-y-4">
-                  {(filtered.length > 2 ? filtered.slice(2) : filtered).map((biz, idx) => {
-                    const isFav = !!favorites[biz.id];
-                    const dist = userCoords && biz.latitude && biz.longitude
-                      ? calculateDistanceKm(userCoords.latitude, userCoords.longitude, biz.latitude, biz.longitude)
-                      : null;
-
-                    return (
-                      <BusinessCard
-                        key={biz.id}
-                        business={biz}
-                        isSponsored={false}
-                        distanceKm={dist}
-                        isFavorite={isFav}
-                        onToggleFavorite={(id, e) => toggleFavorite(e, id)}
-                        variant="list"
-                        isPriority={idx < 2}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+              );
+            })()
           )}
         </div>
       </div>
@@ -519,7 +568,7 @@ export default function SearchPage() {
       </head>
       <RoleSwitcherBar />
       <Navbar />
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-10 py-10">
         <Suspense fallback={<div className="text-center py-20 text-xs text-neutral-500">Loading RankCity search engine...</div>}>
           <SearchResultsContent />
         </Suspense>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth/context';
 import { formatINR } from '@/lib/currency';
@@ -8,9 +8,10 @@ import { Campaign } from '@/types';
 import { QuickBidModal } from '@/components/publisher/QuickBidModal';
 import { WalletTopupModal } from '@/components/publisher/WalletTopupModal';
 import { TrendingUp, Plus, ExternalLink, Shield, Zap } from 'lucide-react';
+import { subscribePaymentUpdates } from '@/lib/events';
 
 export default function PublisherCampaignsListPage() {
-  const { currentUser } = useAuth();
+  const { currentUser, refreshUserData } = useAuth();
   const [campaigns, setCampaigns] = useState<Array<Campaign & {
     websiteTitle: string;
     categoryName: string;
@@ -25,9 +26,12 @@ export default function PublisherCampaignsListPage() {
   }) | null>(null);
   const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
 
-  const fetchCampaigns = async () => {
+  const fetchCampaigns = useCallback(async () => {
+    if (!currentUser.id || currentUser.id === 'guest_user') return;
     try {
-      const res = await fetch(`/api/campaigns?publisherId=${currentUser.id}`);
+      const res = await fetch(`/api/campaigns?publisherId=${currentUser.id}&_t=${Date.now()}`, {
+        cache: 'no-store',
+      });
       if (res.ok) {
         const data = await res.json();
         setCampaigns(data.campaigns || []);
@@ -35,11 +39,39 @@ export default function PublisherCampaignsListPage() {
     } catch (e) {
       console.error(e);
     }
-  };
+  }, [currentUser.id]);
 
   useEffect(() => {
     fetchCampaigns();
-  }, [currentUser.id]);
+  }, [fetchCampaigns]);
+
+  useEffect(() => {
+    const unsubscribe = subscribePaymentUpdates(() => {
+      fetchCampaigns();
+      refreshUserData();
+    });
+
+    const handleFocus = () => {
+      fetchCampaigns();
+      refreshUserData();
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchCampaigns();
+        refreshUserData();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [fetchCampaigns, refreshUserData]);
 
   return (
     <div className="space-y-6">

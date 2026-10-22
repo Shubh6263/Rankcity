@@ -11,7 +11,10 @@ import { RankingList } from '@/components/rankings/RankingList';
 import { QuickBidModal } from '@/components/publisher/QuickBidModal';
 import { WalletTopupModal } from '@/components/publisher/WalletTopupModal';
 import { useAuth } from '@/lib/auth/context';
-import { Category, Subcategory, LocationHierarchy, Campaign, Website } from '@/types';
+import { subscribePaymentUpdates } from '@/lib/events';
+import { Category, Subcategory, LocationHierarchy, Campaign, Website, Business } from '@/types';
+import { BusinessCard } from '@/components/business/BusinessCard';
+import { BusinessListSkeleton } from '@/components/business/BusinessCardSkeleton';
 import {
   generateBreadcrumbSchema,
   generateCategoryItemListSchema,
@@ -60,6 +63,11 @@ export default function RankingBoardPage({ params }: RankingPageProps) {
     website: Website;
     publisher: { id: string; name: string; companyName?: string };
   }>>([]);
+  const [organicBusinesses, setOrganicBusinesses] = useState<Business[]>([]);
+  const [organicPage, setOrganicPage] = useState<number>(1);
+  const [hasMoreOrganic, setHasMoreOrganic] = useState<boolean>(false);
+  const [totalOrganic, setTotalOrganic] = useState<number>(0);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [highestBidPaise, setHighestBidPaise] = useState(1000);
   const [minNextBidPaise, setMinNextBidPaise] = useState(1100);
   const [totalCompetitors, setTotalCompetitors] = useState(0);
@@ -72,7 +80,7 @@ export default function RankingBoardPage({ params }: RankingPageProps) {
 
   const fetchRankings = useCallback(async () => {
     try {
-      let url = `/api/rankings?category=${categorySlug}&location=${locationSlug}`;
+      let url = `/api/rankings?category=${categorySlug}&location=${locationSlug}&page=1`;
       if (selectedSubcategory) {
         url += `&subcategory=${selectedSubcategory}`;
       }
@@ -82,6 +90,12 @@ export default function RankingBoardPage({ params }: RankingPageProps) {
         setCategory(data.category);
         setLocation(data.location);
         setItems(data.items || []);
+        if (data.organic) {
+          setOrganicBusinesses(data.organic.items || []);
+          setOrganicPage(data.organic.page || 1);
+          setHasMoreOrganic(!!data.organic.hasMore);
+          setTotalOrganic(data.organic.total || 0);
+        }
         setHighestBidPaise(data.highestBidPaise || 1000);
         setMinNextBidPaise(data.minNextBidPaise || 1100);
         setTotalCompetitors(data.totalCompetitors || 0);
@@ -93,10 +107,57 @@ export default function RankingBoardPage({ params }: RankingPageProps) {
     }
   }, [categorySlug, locationSlug, selectedSubcategory]);
 
+  const handleLoadMore = async () => {
+    if (isLoadingMore || !hasMoreOrganic) return;
+    setIsLoadingMore(true);
+    try {
+      const nextPage = organicPage + 1;
+      let url = `/api/rankings?category=${categorySlug}&location=${locationSlug}&page=${nextPage}`;
+      if (selectedSubcategory) {
+        url += `&subcategory=${selectedSubcategory}`;
+      }
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.organic?.items) {
+          setOrganicBusinesses((prev) => [...prev, ...data.organic.items]);
+          setOrganicPage(data.organic.page);
+          setHasMoreOrganic(!!data.organic.hasMore);
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
   useEffect(() => {
     fetchRankings();
+    const unsubscribe = subscribePaymentUpdates(() => {
+      fetchRankings();
+    });
+
+    const handleFocus = () => {
+      fetchRankings();
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchRankings();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
     const interval = setInterval(fetchRankings, 8000);
-    return () => clearInterval(interval);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      clearInterval(interval);
+    };
   }, [fetchRankings]);
 
   // Identify user's campaign on this board if any
@@ -478,20 +539,80 @@ export default function RankingBoardPage({ params }: RankingPageProps) {
 
             {/* Results List */}
             {isLoading ? (
-              <div className="space-y-4">
-                {[1, 2, 3].map((n) => (
-                  <div
-                    key={n}
-                    className="h-36 bg-white border border-neutral-200 rounded-2xl animate-pulse"
-                  />
-                ))}
-              </div>
+              <BusinessListSkeleton count={3} variant="list" />
             ) : (
-              <RankingList
-                items={filteredItems}
-                onBidClick={handleBidClickOnItem}
-                onRecordClick={handleRecordClick}
-              />
+              <div className="space-y-8">
+                {/* 1. Sponsored Results Section (Up to 3 Paid Positions - Req 3, 4, 11) */}
+                {filteredItems.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between pb-1">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2.5 py-1 rounded-md bg-amber-500/10 text-amber-900 border border-amber-300 text-xs font-bold flex items-center gap-1.5">
+                          <span>⚡ Verified Sponsored Placements</span>
+                        </span>
+                        <span className="text-[11px] text-neutral-400">Awarded via transparent monthly second-price auction</span>
+                      </div>
+                      <span className="text-[11px] font-semibold text-neutral-500">
+                        {filteredItems.length} active sponsored spot{filteredItems.length > 1 ? 's' : ''}
+                      </span>
+                    </div>
+
+                    <RankingList
+                      items={filteredItems}
+                      onBidClick={handleBidClickOnItem}
+                      onRecordClick={handleRecordClick}
+                    />
+                  </div>
+                )}
+
+                {/* 2. Organic Business Results Section (20 Per Page, Independent Organic Ranking - Req 5, 6) */}
+                <div className="space-y-4 pt-4 border-t border-neutral-200">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pb-1">
+                    <div>
+                      <h2 className="text-sm sm:text-base font-bold text-neutral-900 flex items-center gap-2">
+                        <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                        <span>All Verified Businesses & Services (Organic Discovery)</span>
+                      </h2>
+                      <p className="text-[11px] text-neutral-500">
+                        Ranked independently by relevance, location, authentic reviews, verification, and profile completeness. Free listings remain permanently discoverable.
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-neutral-500">
+                      {totalOrganic} businesses found
+                    </span>
+                  </div>
+
+                  {organicBusinesses.length === 0 ? (
+                    <div className="bg-white rounded-2xl border border-neutral-200 p-8 text-center text-xs text-neutral-500">
+                      No matching organic businesses found for this location.
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {organicBusinesses.map((biz) => (
+                        <BusinessCard
+                          key={biz.id}
+                          business={biz}
+                          isSponsored={false}
+                          variant="list"
+                        />
+                      ))}
+
+                      {hasMoreOrganic && (
+                        <div className="text-center pt-4">
+                          <button
+                            type="button"
+                            onClick={handleLoadMore}
+                            disabled={isLoadingMore}
+                            className="px-6 py-2.5 bg-white hover:bg-neutral-50 text-neutral-800 border border-neutral-300 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer inline-flex items-center gap-2"
+                          >
+                            {isLoadingMore ? 'Loading businesses...' : 'Load More Organic Results (20 per page)'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
             )}
           </div>
         </div>

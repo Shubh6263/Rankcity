@@ -19,6 +19,7 @@ import {
   XCircle,
   Eye,
 } from 'lucide-react';
+import { notifyPaymentUpdated } from '@/lib/events';
 
 export default function AdminPaymentsPage() {
   const [payments, setPayments] = useState<PaymentRequest[]>([]);
@@ -40,10 +41,11 @@ export default function AdminPaymentsPage() {
   const fetchPayments = async () => {
     setIsLoading(true);
     try {
+      const timestamp = Date.now();
       const [dashRes, invRes, payRes] = await Promise.all([
-        fetch('/api/admin/dashboard'),
-        fetch('/api/invoices'),
-        fetch('/api/payments'),
+        fetch(`/api/admin/dashboard?_t=${timestamp}`, { cache: 'no-store' }),
+        fetch(`/api/invoices?_t=${timestamp}`, { cache: 'no-store' }),
+        fetch(`/api/payments?_t=${timestamp}`, { cache: 'no-store' }),
       ]);
 
       if (dashRes.ok) {
@@ -116,6 +118,7 @@ export default function AdminPaymentsPage() {
         throw new Error(data.error || 'Failed to confirm payment');
       }
       setActionSuccess('Payment confirmed! Campaign activated.');
+      notifyPaymentUpdated({ paymentId, status: 'CONFIRMED' });
       await fetchPayments();
       setTimeout(() => {
         setSelectedPayment(null);
@@ -150,6 +153,7 @@ export default function AdminPaymentsPage() {
         throw new Error(data.error || 'Failed to reject payment');
       }
       setActionSuccess('Payment rejected.');
+      notifyPaymentUpdated({ paymentId, status: 'REJECTED' });
       await fetchPayments();
       setTimeout(() => {
         setSelectedPayment(null);

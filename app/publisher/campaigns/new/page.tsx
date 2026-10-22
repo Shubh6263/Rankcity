@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
+import { notifyPaymentUpdated } from '@/lib/events';
 
 function CreateCampaignForm() {
   const router = useRouter();
@@ -172,6 +173,10 @@ function CreateCampaignForm() {
       }
 
       await refreshUserData();
+      notifyPaymentUpdated({
+        userId: currentUser.id,
+        campaignId: data.campaign?.id,
+      });
 
       if (data.payment) {
         setCreatedPayment(data.payment);
@@ -211,6 +216,13 @@ function CreateCampaignForm() {
       }
 
       setPaymentSuccess(true);
+      notifyPaymentUpdated({
+        userId: currentUser.id,
+        paymentId: createdPayment.id,
+        status: 'SUBMITTED',
+      });
+      await refreshUserData();
+
       setTimeout(() => {
         router.push('/publisher/campaigns');
       }, 2000);

@@ -24,7 +24,9 @@ import {
   Sparkles,
   ExternalLink,
   User,
+  Wallet,
 } from 'lucide-react';
+import { formatINR } from '@/lib/currency';
 
 interface AppSidebarProps {
   isOpen: boolean;
@@ -47,7 +49,7 @@ interface SidebarSection {
 
 export function AppSidebar({ isOpen, onClose, onOpenLocationDrawer }: AppSidebarProps) {
   const pathname = usePathname();
-  const { currentUser } = useAuth();
+  const { currentUser, wallet } = useAuth();
   const { city: userCity, area: userArea } = useUserLocation();
 
   // Close on Escape key press
@@ -78,6 +80,7 @@ export function AppSidebar({ isOpen, onClose, onOpenLocationDrawer }: AppSidebar
       items: [
         { label: 'Add Your Business', href: '/add-business', icon: PlusCircle, highlight: true },
         { label: 'Merchant Dashboard', href: '/publisher', icon: Briefcase },
+        { label: 'Business Wallet', href: '/publisher/wallet', icon: Wallet },
         { label: 'Pricing & Bid Plans', href: '/pricing', icon: Receipt },
         { label: 'How Rankings Work', href: '/how-it-works', icon: HelpCircle },
       ],
@@ -120,16 +123,31 @@ export function AppSidebar({ isOpen, onClose, onOpenLocationDrawer }: AppSidebar
 
           {/* User Account Snippet */}
           <Show when="signed-in">
-            <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-white border border-neutral-200/80 shadow-2xs">
-              <UserButton />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-neutral-900 truncate">
-                  {currentUser?.name || 'Welcome'}
-                </p>
-                <p className="text-[10px] text-neutral-500 truncate">
-                  {currentUser?.email || 'Logged In'}
-                </p>
+            <div className="space-y-2">
+              <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-white border border-neutral-200/80 shadow-2xs">
+                <UserButton />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-neutral-900 truncate">
+                    {currentUser?.name || 'Welcome'}
+                  </p>
+                  <p className="text-[10px] text-neutral-500 truncate">
+                    {currentUser?.email || 'Logged In'}
+                  </p>
+                </div>
               </div>
+              <Link
+                href="/publisher/wallet"
+                onClick={onClose}
+                className="flex items-center justify-between p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 transition-colors text-xs"
+              >
+                <div className="flex items-center gap-2 text-emerald-800 font-semibold">
+                  <Wallet className="w-4 h-4 text-emerald-600" />
+                  <span>Wallet Balance</span>
+                </div>
+                <span className="font-mono font-bold text-emerald-950">
+                  {formatINR(wallet?.balancePaise || 0)}
+                </span>
+              </Link>
             </div>
           </Show>
           <Show when="signed-out">

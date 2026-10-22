@@ -44,6 +44,53 @@ import {
 } from '@/types';
 import { supabaseAdmin } from '@/lib/supabase/client';
 import { locationDb } from '@/lib/location/service';
+import { DEFAULT_PLATFORM_CONFIG, validatePlatformConfig } from '@/lib/billing/config';
+import {
+  PlatformConfig,
+  SearchAndRankingContext,
+  SearchAndRankingResponse,
+  SponsoredPlacement,
+  PaginatedOrganicResults,
+} from '@/lib/ranking/types';
+import { rankOrganicBusinesses, calculateOrganicScore } from '@/lib/ranking/organic';
+import {
+  recalculateAuctionRankings,
+  getSponsoredPlacements,
+  isCampaignEligibleForPlacement,
+} from '@/lib/ranking/sponsored';
+
+/**
+ * System-internal Business Code generator.
+ * Format: MC-[CITY_3]-[CAT_4]-[SEQ_4] (e.g. MC-IND-HOSP-1001)
+ * Used by developers, API, and admin system; hidden from regular public users.
+ */
+export function generateBusinessCode(
+  city: string = 'Indore',
+  categoryIdOrSlug: string = 'GEN',
+  sequenceNum: number = 1001
+): string {
+  const cityCode = (city || 'IND')
+    .toUpperCase()
+    .replace(/[^A-Z]/g, '')
+    .substring(0, 3) || 'IND';
+
+  let catCode = 'GEN';
+  const c = (categoryIdOrSlug || '').toLowerCase();
+  if (c.includes('hosp') || c.includes('hotel') || c.includes('stay')) catCode = 'HOSP';
+  else if (c.includes('din') || c.includes('rest') || c.includes('food') || c.includes('cafe')) catCode = 'DINE';
+  else if (c.includes('health') || c.includes('med') || c.includes('clinic') || c.includes('hospit')) catCode = 'HLTH';
+  else if (c.includes('serv') || c.includes('plumb') || c.includes('elect')) catCode = 'SERV';
+  else if (c.includes('edu') || c.includes('school') || c.includes('coach')) catCode = 'EDUC';
+  else if (c.includes('auto') || c.includes('car') || c.includes('bike')) catCode = 'AUTO';
+  else if (c.includes('ret') || c.includes('shop') || c.includes('store')) catCode = 'RETL';
+  else if (c.includes('real') || c.includes('prop')) catCode = 'PROP';
+  else {
+    catCode = categoryIdOrSlug.toUpperCase().replace(/[^A-Z]/g, '').substring(0, 4) || 'GEN';
+  }
+
+  const seqStr = String(sequenceNum).padStart(4, '0');
+  return `MC-${cityCode}-${catCode}-${seqStr}`;
+}
 
 class DatabaseStore {
   users: User[] = [...initialUsers];
@@ -53,6 +100,14 @@ class DatabaseStore {
   campaigns: Campaign[] = [...initialCampaigns];
 
   constructor() {
+    // Ensure every business in memory has a unique businessCode assigned
+    let seq = 1001;
+    this.businesses.forEach((biz) => {
+      if (!biz.businessCode) {
+        biz.businessCode = generateBusinessCode(biz.city, biz.categoryId, seq++);
+      }
+    });
+
     this.syncWithSupabase();
   }
 
@@ -188,15 +243,10 @@ class DatabaseStore {
   favorites: Favorite[] = [...initialFavorites];
   payments: PaymentRequest[] = [...initialPayments];
 
-  // Global settings
-  settings = {
-    platformCommissionPercent: 15,
-    gstPercent: 18,
-    defaultMinBidPaise: 1000, // ₹10 (1000 paise)
-    defaultIncrementPaise: 100, // ₹1 (100 paise)
+  // Global platform ranking, auction, and billing settings (Req 7, 14)
+  settings: PlatformConfig & { currency: string } = {
+    ...DEFAULT_PLATFORM_CONFIG,
     currency: 'INR',
-    maintenanceMode: false,
-    instantOutbidAlerts: true,
   };
 
   // Backwards compatibility getter for websites
@@ -382,14 +432,15 @@ class DatabaseStore {
       if (filter.cityId && b.cityId !== filter.cityId && b.locationId !== filter.cityId) return false;
       if (filter.districtId && b.districtId !== filter.districtId) return false;
       if (filter.stateId && b.stateId !== filter.stateId) return false;
-      if (filter.city && b.city.toLowerCase() !== filter.city.toLowerCase()) return false;
+      if (filter.city && (!b.city || b.city.toLowerCase() !== filter.city.toLowerCase())) return false;
       if (filter.pincode && b.pincode !== filter.pincode) return false;
       if (filter.search) {
         const q = filter.search.toLowerCase();
-        const matchName = b.name.toLowerCase().includes(q);
-        const matchCity = b.city.toLowerCase().includes(q);
-        const matchAddr = b.address.toLowerCase().includes(q);
-        if (!matchName && !matchCity && !matchAddr) return false;
+        const matchName = b.name ? b.name.toLowerCase().includes(q) : false;
+        const matchCity = b.city ? b.city.toLowerCase().includes(q) : false;
+        const matchAddr = b.address ? b.address.toLowerCase().includes(q) : false;
+        const matchCode = b.businessCode ? b.businessCode.toLowerCase().includes(q) : false;
+        if (!matchName && !matchCity && !matchAddr && !matchCode) return false;
       }
       return true;
     });
@@ -413,7 +464,15 @@ class DatabaseStore {
   }
 
   getBusinessById(id: string): Business | undefined {
-    return this.businesses.find((b) => b.id === id);
+    if (!id) return undefined;
+    const cleanUpper = id.trim().toUpperCase();
+    return this.businesses.find((b) => b.id === id || b.businessCode?.toUpperCase() === cleanUpper);
+  }
+
+  getBusinessByCode(code: string): Business | undefined {
+    if (!code) return undefined;
+    const cleanUpper = code.trim().toUpperCase();
+    return this.businesses.find((b) => b.businessCode?.toUpperCase() === cleanUpper);
   }
 
   getWebsiteById(id: string): Business | undefined {
@@ -421,9 +480,13 @@ class DatabaseStore {
   }
 
   getBusinessBySlug(slug: string): Business | undefined {
+    if (!slug) return undefined;
     const s = slug.toLowerCase();
+    const cleanUpper = slug.trim().toUpperCase();
     return (
-      this.businesses.find((b) => b.slug.toLowerCase() === s) ||
+      this.businesses.find(
+        (b) => b.slug.toLowerCase() === s || b.businessCode?.toUpperCase() === cleanUpper
+      ) ||
       (s === 'the-grand-palace-hotel-suites-indore'
         ? this.businesses.find((b) => b.slug === 'hotel-the-grand-imperial' || b.id === 'biz_hotel_grand_palace')
         : undefined) ||
@@ -518,8 +581,12 @@ class DatabaseStore {
       ? (data.directionsUrl.startsWith('http') ? data.directionsUrl : `https://${data.directionsUrl}`)
       : `https://maps.google.com/?q=${encodeURIComponent(data.name + ' ' + data.address + ' ' + (data.city || loc.city))}`;
 
+    const businessSeq = this.businesses.length + 1001;
+    const businessCode = generateBusinessCode(data.city || loc.city, data.categoryId, businessSeq);
+
     const newBusiness: Business = {
       id: `biz_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      businessCode,
       ownerId: data.ownerId,
       name: data.name,
       slug,
@@ -754,54 +821,106 @@ class DatabaseStore {
     this.recordLead(id, 'view');
   }
 
-  // --- Vickrey Second-Price Local Auction Engine ---
-  recalculateVickreyRankings(categoryId: string, locationId: string, subcategoryId?: string): Campaign[] {
-    const category = this.getCategoryById(categoryId) || this.categories[0];
-    const minBidPaise = category.minBidPaise || this.settings.defaultMinBidPaise;
-    const incrementPaise = category.bidIncrementPaise || this.settings.defaultIncrementPaise;
-
+  // --- Campaign Expiration & Lifecycle (Req 10, 12) ---
+  checkAndExpireCampaigns(): Campaign[] {
     const now = Date.now();
-    const matched = this.campaigns.filter((c) => {
-      const matchCat = c.categoryId === categoryId;
-      const matchSub = subcategoryId ? c.subcategoryId === subcategoryId : true;
-      const matchLoc = locationId ? c.locationId === locationId : true;
-      const isActiveStatus = c.status === 'active' || c.status === 'ACTIVE';
-      const isNotExpired = !c.endDate || new Date(c.endDate).getTime() >= now;
-      return matchCat && matchSub && matchLoc && isActiveStatus && isNotExpired;
+    const expired: Campaign[] = [];
+    this.campaigns.forEach((c) => {
+      const isActive = c.status === 'active' || c.status === 'ACTIVE';
+      if (isActive && c.endDate && new Date(c.endDate).getTime() < now) {
+        c.status = 'expired';
+        c.updatedAt = new Date(now).toISOString();
+        expired.push(c);
+
+        // Req 12: Business free listing is preserved indefinitely!
+        // Notify owner
+        this.createNotification({
+          userId: c.publisherId,
+          title: 'Sponsored Campaign Concluded',
+          message: 'Your monthly sponsored campaign has expired. Your free business listing remains fully discoverable in organic rankings.',
+          type: 'CAMPAIGN_EXPIRED',
+          campaignId: c.id,
+        });
+
+        this.createAuditLog({
+          actorId: 'system',
+          actorName: 'System Cron',
+          actorRole: 'SYSTEM' as UserRole,
+          action: 'CAMPAIGN_EXPIRED',
+          targetType: 'campaign',
+          targetId: c.id,
+          details: { businessId: c.businessId, expiredAt: c.updatedAt },
+        });
+      }
     });
 
-    matched.sort((a, b) => {
-      if (b.maxBidPaise !== a.maxBidPaise) {
-        return b.maxBidPaise - a.maxBidPaise;
-      }
-      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-    });
-
-    for (let i = 0; i < matched.length; i++) {
-      const current = matched[i];
-      current.currentRank = i + 1;
-
-      if (i < matched.length - 1) {
-        const nextCompetitor = matched[i + 1];
-        const secondPrice = nextCompetitor.maxBidPaise + incrementPaise;
-        current.effectiveBidPaise = Math.min(current.maxBidPaise, secondPrice);
-      } else {
-        current.effectiveBidPaise = minBidPaise;
-      }
-      current.updatedAt = new Date().toISOString();
+    if (expired.length > 0) {
+      // Recalculate auction clusters affected
+      const clusters = new Set(expired.map((c) => `${c.categoryId}:::${c.locationId}`));
+      clusters.forEach((cl) => {
+        const [catId, locId] = cl.split(':::');
+        this.recalculateVickreyRankings(catId, locId);
+      });
     }
 
-    return matched;
+    return expired;
   }
 
-  getRankings(categorySlug: string, locationSlug?: string, subcategorySlug?: string) {
+  // --- Vickrey Second-Price Local Auction Engine (Req 7, 10, 14) ---
+  recalculateVickreyRankings(categoryId: string, locationId: string, subcategoryId?: string): Campaign[] {
+    const category = this.getCategoryById(categoryId) || this.categories[0];
+    const minBidPaise = category?.minBidPaise || this.settings.defaultMinBidPaise;
+    const incrementPaise = category?.bidIncrementPaise || this.settings.defaultBidIncrementPaise;
+
+    const previousRanks = new Map<string, number>();
+    this.campaigns.forEach((c) => previousRanks.set(c.id, c.currentRank));
+
+    const result = recalculateAuctionRankings(this.campaigns, this.businesses, {
+      categoryId,
+      locationId,
+      subcategoryId,
+      minBidPaise,
+      bidIncrementPaise: incrementPaise,
+      maxSponsoredPositions: this.settings.maxSponsoredPositions,
+      now: Date.now(),
+    });
+
+    // Send outbid alerts if enabled
+    if (this.settings.instantOutbidAlerts) {
+      result.outbidCampaigns.forEach((c) => {
+        const prev = previousRanks.get(c.id);
+        if (prev && prev <= this.settings.maxSponsoredPositions) {
+          const loc = this.getLocationById(locationId);
+          this.createNotification({
+            userId: c.publisherId,
+            title: `You've been outbid in ${loc?.city || 'Indore'}`,
+            message: `Your campaign dropped from #${prev}. Current leading placement requires an increased bid.`,
+            type: 'CAMPAIGN_OUTBID',
+            campaignId: c.id,
+          });
+        }
+      });
+    }
+
+    return result.activePlacements;
+  }
+
+  // --- Search & Rankings Engine (Req 3, 4, 5, 6, 8, 11) ---
+  getRankings(
+    categorySlug: string,
+    locationSlug?: string,
+    subcategorySlug?: string,
+    options?: { page?: number; pageSize?: number; requesterUserId?: string; requesterIsAdmin?: boolean }
+  ) {
+    this.checkAndExpireCampaigns();
+
     const resolvedCat = this.getCategoryBySlug(categorySlug) || this.getCategoryById(categorySlug);
     const category = resolvedCat || this.categories[0];
     const subcategory = subcategorySlug
       ? category.subcategories.find((s) => s.slug === subcategorySlug)
       : undefined;
 
-    // Resolve location (handles 'indore', city names, location IDs, or legacy slugs)
+    // Resolve location
     const location = locationSlug
       ? this.locations.find(
           (l) =>
@@ -813,95 +932,204 @@ class DatabaseStore {
         )
       : this.locations[0];
 
+    // Recalculate sponsored auction positions
     this.recalculateVickreyRankings(category.id, location?.id || '', subcategory?.id);
 
-    const now = Date.now();
-    const activeCampaigns = this.campaigns
-      .filter((c) => {
-        const catMatch = c.categoryId === category.id;
-        const subMatch = subcategory ? c.subcategoryId === subcategory.id : true;
-        const locMatch = location ? c.locationId === location.id : true;
-        const isActiveStatus = c.status === 'active' || c.status === 'ACTIVE';
-        const isNotExpired = !c.endDate || new Date(c.endDate).getTime() >= now;
-        return catMatch && subMatch && locMatch && isActiveStatus && isNotExpired;
-      })
-      .sort((a, b) => a.currentRank - b.currentRank);
-
-    const items = activeCampaigns.map((camp) => {
-      const business = this.businesses.find((b) => b.id === (camp.businessId || camp.websiteId));
-      const owner = this.users.find((u) => u.id === camp.publisherId);
-      const resolvedBiz: Business = business || {
-        id: camp.businessId || camp.websiteId || 'biz_default',
-        ownerId: camp.publisherId,
-        name: 'Verified Local Business',
-        slug: 'verified-local-business',
-        description: 'Official partner business',
+    // 1. Sponsored placements: up to 3 paid positions (Req 3, 4, 11)
+    // Competitor max bids are stripped (Req 8)
+    const sponsored = getSponsoredPlacements(
+      this.campaigns,
+      this.businesses,
+      {
         categoryId: category.id,
-        locationId: location?.id || 'loc_default',
-        address: 'Main Road, Indore',
-        city: location?.city || 'Indore',
-        state: location?.state || 'Madhya Pradesh',
-        country: 'India',
-        phone: '+91 98260 00000',
-        email: 'contact@business.in',
-        rating: 4.8,
-        reviewCount: 50,
-        isVerified: true,
-        isFeatured: true,
-        status: 'approved' as const,
-        totalViews: 0,
-        totalCalls: 0,
-        totalWhatsapp: 0,
-        totalDirections: 0,
-        totalWebsiteClicks: 0,
-        createdAt: new Date().toISOString(),
-        title: 'Verified Local Business',
-        url: 'https://maps.google.com',
-      };
+        subcategoryId: subcategory?.id,
+        locationId: location?.id,
+        requesterUserId: options?.requesterUserId,
+        requesterIsAdmin: options?.requesterIsAdmin,
+      },
+      this.settings
+    );
 
+    // 2. Organic listings: 20 per page, independently ranked (Req 5, 6)
+    const organic = rankOrganicBusinesses(
+      this.businesses,
+      {
+        categoryId: category.id,
+        subcategoryId: subcategory?.id,
+        locationId: location?.id,
+        city: location?.city,
+        page: options?.page || 1,
+        pageSize: options?.pageSize || this.settings.organicPageSize,
+      },
+      this.reviews,
+      this.settings.organicPageSize
+    );
+
+    // Top rated businesses (organic highlights)
+    const topRatedBusinesses = organic.items.slice(0, 6);
+
+    // Backward-compatibility items: ONLY contains actual active payment-confirmed campaigns!
+    // (Unfilled slots are left unfilled; organic businesses are NEVER disguised as sponsored!) (Req 11)
+    const items = sponsored.map((s) => {
+      const camp = this.campaigns.find((c) => c.id === s.campaignId);
+      const owner = this.users.find((u) => u.id === s.publisherId);
       return {
-        campaign: camp,
-        business: resolvedBiz,
-        website: resolvedBiz, // alias for legacy components
+        campaign: camp || {
+          id: s.campaignId,
+          businessId: s.businessId,
+          websiteId: s.businessId,
+          publisherId: s.publisherId,
+          categoryId: category.id,
+          locationId: location?.id || 'loc_default',
+          maxBidPaise: s.ownerMaxBidPaise || s.effectiveBidPaise,
+          effectiveBidPaise: s.effectiveBidPaise,
+          currentRank: s.sponsoredRank,
+          durationDays: this.settings.campaignDurationDays,
+          startDate: new Date().toISOString(),
+          endDate: new Date(Date.now() + 30 * 86400000).toISOString(),
+          status: 'ACTIVE' as const,
+          autoBidEnabled: false,
+          maxBudgetPaise: s.effectiveBidPaise * 2,
+          spentPaise: 0,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        business: s.business,
+        website: s.business,
         publisher: {
-          id: owner?.id || camp.publisherId,
+          id: owner?.id || s.publisherId,
           name: owner?.name || 'Verified Business Owner',
           companyName: owner?.companyName,
         },
       };
     });
 
-    // Top Rated (Organic Ranking separate from Sponsored Auctions)
-    const topRatedBusinesses = this.businesses
-      .filter((b) => {
-        const catMatch = b.categoryId === category.id;
-        const locMatch = location
-          ? b.locationId === location.id ||
-            b.cityId === location.id ||
-            (b.city.toLowerCase() === location.city.toLowerCase() &&
-              (!location.district || !b.districtId || b.districtId === location.districtId) &&
-              (!location.state || b.state.toLowerCase() === location.state.toLowerCase()))
-          : true;
-        return catMatch && locMatch && b.status === 'approved';
-      })
-      .sort((a, b) => b.rating * b.reviewCount - a.rating * a.reviewCount)
-      .slice(0, 6);
-
-    const highestBidPaise = activeCampaigns.length > 0 ? activeCampaigns[0].effectiveBidPaise : 0;
-    const minNextBidPaise = activeCampaigns.length > 0
-      ? (activeCampaigns[0]?.maxBidPaise || category.minBidPaise) + category.bidIncrementPaise
-      : category.minBidPaise;
+    const highestBidPaise = sponsored.length > 0 ? sponsored[0].effectiveBidPaise : 0;
+    const minNextBidPaise =
+      (sponsored.length > 0 ? sponsored[0].effectiveBidPaise : (category.minBidPaise || this.settings.defaultMinBidPaise)) +
+      (category.bidIncrementPaise || this.settings.defaultBidIncrementPaise);
 
     return {
       category,
       subcategory,
       location: location || this.locations[0],
+      sponsored,
+      organic,
       items,
       topRatedBusinesses,
       highestBidPaise,
       minNextBidPaise,
-      totalCompetitors: items.length,
+      totalCompetitors: sponsored.length,
+      totalOrganic: organic.total,
+      page: organic.page,
+      pageSize: organic.pageSize,
+      totalPages: organic.totalPages,
+      hasMore: organic.hasMore,
+      config: {
+        maxSponsoredPositions: this.settings.maxSponsoredPositions,
+        campaignDurationDays: this.settings.campaignDurationDays,
+        minBidPaise: category.minBidPaise || this.settings.defaultMinBidPaise,
+        bidIncrementPaise: category.bidIncrementPaise || this.settings.defaultBidIncrementPaise,
+        organicPageSize: this.settings.organicPageSize,
+      },
     };
+  }
+
+  // --- Unified Search and Ranking Query (Req 3, 4, 5, 6, 8, 11) ---
+  searchAndRankBusinesses(context: SearchAndRankingContext): SearchAndRankingResponse {
+    this.checkAndExpireCampaigns();
+
+    const category = context.categoryId
+      ? this.getCategoryById(context.categoryId)
+      : context.categorySlug
+      ? this.getCategoryBySlug(context.categorySlug)
+      : undefined;
+
+    const location = context.locationId
+      ? this.getLocationById(context.locationId)
+      : context.locationSlug
+      ? this.getLocationBySlug(context.locationSlug)
+      : context.city
+      ? this.locations.find((l) => l.city.toLowerCase() === context.city?.toLowerCase() || l.slug === context.city?.toLowerCase())
+      : undefined;
+
+    if (category && location) {
+      this.recalculateVickreyRankings(category.id, location.id, context.subcategoryId);
+    } else if (category) {
+      const affectedLocs = new Set(this.campaigns.filter((c) => c.categoryId === category.id).map((c) => c.locationId));
+      affectedLocs.forEach((locId) => this.recalculateVickreyRankings(category.id, locId));
+    } else if (location) {
+      const affectedCats = new Set(this.campaigns.filter((c) => c.locationId === location.id).map((c) => c.categoryId));
+      affectedCats.forEach((catId) => this.recalculateVickreyRankings(catId, location.id));
+    }
+
+    const sponsored = getSponsoredPlacements(
+      this.campaigns,
+      this.businesses,
+      {
+        ...context,
+        categoryId: category?.id || context.categoryId,
+        locationId: location?.id || context.locationId,
+      },
+      this.settings
+    );
+
+    const organic = rankOrganicBusinesses(
+      this.businesses,
+      {
+        ...context,
+        categoryId: category?.id || context.categoryId,
+        locationId: location?.id || context.locationId,
+        city: context.city || location?.city,
+      },
+      this.reviews,
+      this.settings.organicPageSize
+    );
+
+    return {
+      category,
+      subcategory: context.subcategoryId && category
+        ? category.subcategories.find((s) => s.id === context.subcategoryId)
+        : undefined,
+      location,
+      sponsored,
+      organic,
+      totalSponsored: sponsored.length,
+      totalOrganic: organic.total,
+      config: {
+        maxSponsoredPositions: this.settings.maxSponsoredPositions,
+        campaignDurationDays: this.settings.campaignDurationDays,
+        minBidPaise: category?.minBidPaise || this.settings.defaultMinBidPaise,
+        bidIncrementPaise: category?.bidIncrementPaise || this.settings.defaultBidIncrementPaise,
+        organicPageSize: this.settings.organicPageSize,
+      },
+    };
+  }
+
+  // --- Platform Configuration Management (Req 14) ---
+  updateSettings(
+    updates: Partial<PlatformConfig>,
+    adminId: string = 'user_admin'
+  ): { success: boolean; settings?: PlatformConfig; error?: string } {
+    const validation = validatePlatformConfig(updates);
+    if (!validation.valid) {
+      return { success: false, error: validation.error };
+    }
+
+    Object.assign(this.settings, updates);
+
+    const admin = this.getUser(adminId);
+    this.createAuditLog({
+      actorId: adminId,
+      actorName: admin?.name || 'Administrator',
+      actorRole: (admin?.role as UserRole) || 'ADMIN',
+      action: 'UPDATE_PLATFORM_SETTINGS',
+      targetType: 'system',
+      targetId: 'platform_settings',
+      details: updates,
+    });
+
+    return { success: true, settings: this.settings };
   }
 
   // --- Campaign Creation ---
@@ -946,12 +1174,12 @@ class DatabaseStore {
       if (competitorBelow) {
         calculatedEffectivePricePaise = Math.min(
           data.maxBidPaise,
-          competitorBelow.maxBidPaise + (category.bidIncrementPaise || this.settings.defaultIncrementPaise)
+          competitorBelow.maxBidPaise + (category.bidIncrementPaise || this.settings.defaultBidIncrementPaise)
         );
       } else if (data.maxBidPaise >= activeCompetitors[0].maxBidPaise) {
         calculatedEffectivePricePaise = Math.min(
           data.maxBidPaise,
-          activeCompetitors[0].maxBidPaise + (category.bidIncrementPaise || this.settings.defaultIncrementPaise)
+          activeCompetitors[0].maxBidPaise + (category.bidIncrementPaise || this.settings.defaultBidIncrementPaise)
         );
       } else {
         calculatedEffectivePricePaise = minBid;
@@ -1050,7 +1278,7 @@ class DatabaseStore {
     if (!campaign) return { success: false, error: 'Campaign not found.' };
 
     const category = this.getCategoryById(campaign.categoryId);
-    const increment = category?.bidIncrementPaise || this.settings.defaultIncrementPaise;
+    const increment = category?.bidIncrementPaise || this.settings.defaultBidIncrementPaise;
 
     if (data.newMaxBidPaise <= campaign.maxBidPaise) {
       return {
@@ -1149,9 +1377,11 @@ class DatabaseStore {
     }
 
     let outbidCount = 0;
+    const maxPositions = this.settings.maxSponsoredPositions;
     this.campaigns.forEach((c) => {
       const prev = previousRanks.get(c.id);
-      if (prev && c.currentRank > prev && (c.status === 'active' || c.status === 'ACTIVE')) {
+      // Only campaigns knocked OUT of the top sponsored positions become OUTBID
+      if (prev && prev <= maxPositions && c.currentRank > maxPositions && (c.status === 'active' || c.status === 'ACTIVE')) {
         outbidCount++;
         c.status = 'OUTBID';
         c.updatedAt = new Date().toISOString();
@@ -1160,7 +1390,11 @@ class DatabaseStore {
           const leader = this.campaigns.find(
             (item) => item.categoryId === c.categoryId && item.locationId === c.locationId && item.currentRank === 1
           );
-          const nextBidPaise = (leader?.maxBidPaise || 0) + increment;
+          // Req 8: Never leak leader's maxBidPaise; use effective bid + increment
+          const nextBidPaise = Math.max(
+            (leader?.effectiveBidPaise || 0) + increment,
+            category?.minBidPaise || this.settings.defaultMinBidPaise
+          );
 
           const loc = this.getLocationById(campaign.locationId);
           this.notifications.unshift({
@@ -1817,7 +2051,7 @@ class DatabaseStore {
   }
 
   getPaymentById(id: string): PaymentRequest | undefined {
-    return this.payments.find((p) => p.id === id);
+    return this.payments.find((p) => p.id === id || p.paymentReference === id);
   }
 
   createPaymentRequest(data: {
@@ -1826,6 +2060,7 @@ class DatabaseStore {
     userId: string;
     amountPaise: number;
     paymentMethod?: string;
+    paymentReference?: string;
   }): { success: boolean; payment?: PaymentRequest; error?: string } {
     const business = data.businessId ? this.getBusinessById(data.businessId) : undefined;
     const campaign = data.campaignId ? this.campaigns.find((c) => c.id === data.campaignId) : undefined;
@@ -1845,6 +2080,7 @@ class DatabaseStore {
       gstPaise,
       totalAmountPaise,
       paymentMethod: data.paymentMethod || 'UPI',
+      paymentReference: data.paymentReference,
       upiId: process.env.NEXT_PUBLIC_UPI_ID || 'patreshubham141@okhdfcbank',
       status: 'PAYMENT_PENDING',
       createdAt: new Date().toISOString(),
@@ -1924,7 +2160,11 @@ class DatabaseStore {
       return { success: false, error: 'Payment is already confirmed.' };
     }
 
-    if (payment.status !== 'PAYMENT_SUBMITTED' && payment.status !== 'UNDER_REVIEW') {
+    if (
+      payment.status !== 'PAYMENT_SUBMITTED' &&
+      payment.status !== 'UNDER_REVIEW' &&
+      payment.status !== 'PAYMENT_PENDING'
+    ) {
       return { success: false, error: `Cannot confirm payment in ${payment.status} state.` };
     }
 
@@ -1947,6 +2187,16 @@ class DatabaseStore {
 
       // Recalculate auction ranking
       this.recalculateVickreyRankings(campaign.categoryId, campaign.locationId, campaign.subcategoryId);
+
+      this.createTransaction({
+        userId: payment.userId,
+        amountPaise: payment.amountPaise,
+        type: 'campaign_charge',
+        status: 'successful',
+        description: `Direct Campaign Placement (${campaign.businessId || 'Sponsored'}) - UTR: ${payment.utr || 'VERIFIED'}`,
+        paymentMethod: 'UPI',
+        gatewayRef: payment.utr || payment.id,
+      });
     } else {
       // Direct Wallet Top-Up approval
       const wallet = this.getWallet(payment.userId);
@@ -1960,7 +2210,7 @@ class DatabaseStore {
         status: 'successful',
         description: `Verified Wallet Topup (UTR: ${payment.utr || 'VERIFIED'})`,
         paymentMethod: 'UPI',
-        gatewayRef: payment.utr,
+        gatewayRef: payment.utr || payment.id,
       });
     }
 

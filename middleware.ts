@@ -1,3 +1,7 @@
+if (typeof (globalThis as any).self === "undefined") {
+  (globalThis as any).self = globalThis;
+}
+
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 

@@ -173,6 +173,7 @@ export interface LocationSuggestion {
 
 export interface Business {
   id: string;
+  businessCode?: string; // System-internal unique code (e.g. "MC-IND-HOSP-1001") for developers & system indexing (hidden from normal users)
   ownerId: string;
   name: string;
   slug: string;

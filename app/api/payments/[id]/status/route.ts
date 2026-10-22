@@ -1,0 +1,86 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { db } from '@/lib/db';
+import { getYoupiPaymentStatus } from '@/lib/youpi';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    let payment = db.getPaymentById(id);
+
+    if (!payment) {
+      payment = db.payments.find((p) => p.paymentReference === id);
+    }
+
+    if (!payment) {
+      return NextResponse.json(
+        { error: 'Payment not found' },
+        {
+          status: 404,
+          headers: {
+            'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+          },
+        }
+      );
+    }
+
+    // If payment is pending or under review, check YouPI gateway for live status
+    if (payment.status !== 'PAYMENT_CONFIRMED' && payment.status !== 'PAYMENT_REJECTED') {
+      try {
+        const queryId = payment.paymentReference || payment.id;
+        const youpi = await getYoupiPaymentStatus(queryId);
+
+        if (
+          youpi &&
+          (youpi.status === 'SUCCESS' ||
+            youpi.status === 'COMPLETED' ||
+            youpi.status === 'SUCCESSFUL' ||
+            youpi.internalStatus === 'SUCCESS')
+        ) {
+          const utr = youpi.metadata?.utr || youpi.utr || payment.utr || `YOUPI_${(payment.paymentReference || payment.id).slice(0, 8)}`;
+          payment.utr = utr;
+
+          db.confirmPayment({
+            paymentId: payment.id,
+            verifiedBy: 'YOUPI_STATUS_AUTO_SYNC',
+          });
+
+          // Reload updated payment
+          payment = db.getPaymentById(payment.id)!;
+        }
+      } catch (pollErr) {
+        // YouPI gateway call silent fallback
+      }
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        status: payment.status,
+        amountPaise: payment.amountPaise,
+        utr: payment.utr,
+        verifiedAt: payment.verifiedAt,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        },
+      }
+    );
+  } catch (error: any) {
+    return NextResponse.json(
+      { error: error.message },
+      {
+        status: 500,
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        },
+      }
+    );
+  }
+}

@@ -32,7 +32,7 @@ export function AuctionTicker() {
 
   return (
     <div className="bg-neutral-50 border-b border-neutral-200 py-2 overflow-hidden text-xs">
-      <div className="max-w-7xl mx-auto px-4 flex items-center gap-4">
+      <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 flex items-center gap-4">
         <div className="flex items-center gap-1.5 text-rose-600 font-semibold shrink-0">
           <Radio className="w-3.5 h-3.5 animate-pulse" />
           <span className="uppercase tracking-wider text-[11px]">Live Bid Stream</span>
@@ -41,10 +41,10 @@ export function AuctionTicker() {
         <div className="flex items-center gap-6 overflow-x-auto no-scrollbar whitespace-nowrap text-neutral-600">
           {bids.map((b) => (
             <div key={b.id} className="flex items-center gap-2 shrink-0">
-              <span className="font-medium text-neutral-900">{b.websiteTitle}</span>
-              <span className="text-neutral-400">bid</span>
+              <span className="font-medium text-neutral-900">{b.businessName || b.websiteTitle || 'Business'}</span>
+              <span className="text-neutral-400">effective</span>
               <span className="font-semibold text-emerald-700 font-mono tabular-nums">
-                {formatINR(b.maxBidPaise)}
+                {formatINR(b.effectivePricePaise || 0)}
               </span>
               <span className="text-neutral-400">→ Awarded #{b.rankAwarded}</span>
               {b.isAutoBid && (

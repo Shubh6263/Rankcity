@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/lib/auth/context';
 import { Invoice } from '@/types';
 import { formatINR } from '@/lib/currency';
@@ -13,6 +13,7 @@ import {
   Building2,
   Printer,
 } from 'lucide-react';
+import { subscribePaymentUpdates } from '@/lib/events';
 
 export default function BusinessInvoicesPage() {
   const { currentUser } = useAuth();
@@ -20,22 +21,51 @@ export default function BusinessInvoicesPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
 
-  useEffect(() => {
-    async function loadInvoices() {
-      try {
-        const res = await fetch(`/api/invoices?userId=${currentUser.id}`);
-        if (res.ok) {
-          const data = await res.json();
-          setInvoices(data.invoices || []);
-        }
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setIsLoading(false);
+  const loadInvoices = useCallback(async () => {
+    if (!currentUser.id || currentUser.id === 'guest_user') return;
+    try {
+      const res = await fetch(`/api/invoices?userId=${currentUser.id}&_t=${Date.now()}`, {
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setInvoices(data.invoices || []);
       }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsLoading(false);
     }
-    loadInvoices();
   }, [currentUser.id]);
+
+  useEffect(() => {
+    loadInvoices();
+  }, [loadInvoices]);
+
+  useEffect(() => {
+    const unsubscribe = subscribePaymentUpdates(() => {
+      loadInvoices();
+    });
+
+    const handleFocus = () => {
+      loadInvoices();
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadInvoices();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [loadInvoices]);
 
   const handlePrint = () => {
     if (typeof window !== 'undefined') {

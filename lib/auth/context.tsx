@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useUser, useAuth as useClerkAuth } from '@clerk/nextjs';
 import { User, Wallet, NotificationItem } from '@/types';
+import { subscribePaymentUpdates } from '@/lib/events';
 
 interface AuthContextType {
   currentUser: User;
@@ -103,7 +104,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const fetchUserData = useCallback(async (userId: string) => {
     if (!userId || userId === 'guest_user') return;
     try {
-      const res = await fetch(`/api/auth/me?userId=${userId}`);
+      const timestamp = Date.now();
+      const res = await fetch(`/api/auth/me?userId=${userId}&_t=${timestamp}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' },
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.user) setCurrentUser(data.user);
@@ -112,7 +117,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUnreadCount(data.unreadNotifs || 0);
       }
 
-      const nRes = await fetch(`/api/notifications?userId=${userId}`);
+      const nRes = await fetch(`/api/notifications?userId=${userId}&_t=${timestamp}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' },
+      });
       if (nRes.ok) {
         const nData = await nRes.json();
         setNotifications(nData.notifications || []);
@@ -141,17 +149,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isClerkLoaded, isSignedIn, clerkUser, syncClerkUser]);
 
-  // Periodic polling only for active authenticated user when online & document visible
+  // Real-time synchronization & periodic polling for active authenticated user
   useEffect(() => {
     if (!currentUser.id || currentUser.id === 'guest_user') return;
 
+    // 1. Subscribe to instant cross-component and cross-tab payment/wallet update events
+    const unsubscribe = subscribePaymentUpdates(() => {
+      fetchUserData(currentUser.id);
+    });
+
+    // 2. Immediate refresh when user switches tabs or window gains focus (e.g. returning from UPI app)
+    const handleFocus = () => {
+      fetchUserData(currentUser.id);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchUserData(currentUser.id);
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // 3. Periodic polling every 10 seconds while tab is active & online
     const interval = setInterval(() => {
       if (typeof window !== 'undefined') {
         if (!navigator.onLine) return;
         if (document.visibilityState === 'hidden') return;
       }
       fetchUserData(currentUser.id);
-    }, 60000);
+    }, 10000);
 
     const handleOnline = () => {
       fetchUserData(currentUser.id);
@@ -159,6 +187,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('online', handleOnline);
 
     return () => {
+      unsubscribe();
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       clearInterval(interval);
       window.removeEventListener('online', handleOnline);
     };

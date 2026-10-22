@@ -20,11 +20,23 @@ import {
   Bell,
   Receipt,
   FileCheck,
+  Plus,
 } from 'lucide-react';
+import { formatINR } from '@/lib/currency';
+import { WalletTopupModal } from '@/components/publisher/WalletTopupModal';
+import { subscribePaymentUpdates } from '@/lib/events';
 
 export default function PublisherLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { currentUser, unreadCount } = useAuth();
+  const { currentUser, wallet, unreadCount, refreshUserData } = useAuth();
+  const [isHeaderTopupOpen, setIsHeaderTopupOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    const unsubscribe = subscribePaymentUpdates(() => {
+      refreshUserData();
+    });
+    return unsubscribe;
+  }, [refreshUserData]);
 
   const navItems = [
     { label: 'Overview', href: '/publisher', icon: LayoutDashboard },
@@ -56,7 +68,37 @@ export default function PublisherLayout({ children }: { children: React.ReactNod
             />
           </Link>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
+            {/* Live Wallet Balance Pill with Quick Top-Up */}
+            <div className="flex items-center gap-1.5 bg-white hover:bg-neutral-50 border border-neutral-300 rounded-xl px-2.5 sm:px-3 py-1.5 transition-all shadow-2xs">
+              <Link
+                href="/publisher/wallet"
+                className="flex items-center gap-2 group cursor-pointer"
+                title="View Business Wallet"
+              >
+                <div className="w-6 h-6 rounded-lg flex items-center justify-center text-neutral-400">
+                  <Wallet className="w-3.5 h-3.5" />
+                </div>
+                <div className="text-left">
+                  <span className="text-[10px] uppercase font-bold text-emerald-700 block leading-none tracking-tight">
+                    Wallet
+                  </span>
+                  <span className="text-xs font-black font-mono text-emerald-950 leading-tight">
+                    {formatINR(wallet?.balancePaise || 0)}
+                  </span>
+                </div>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setIsHeaderTopupOpen(true)}
+                className="p-1 rounded-md bg-neutral-200 hover:bg-neutral-300 transition-colors cursor-pointer"
+                title="Add Money via UPI"
+                aria-label="Add funds to wallet"
+              >
+                <Plus className="w-3 h-3 text-neutral-600" />
+              </button>
+            </div>
+
             <Link
               href="/publisher/notifications"
               className="p-2 text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 rounded-full relative transition-colors"
@@ -117,6 +159,13 @@ export default function PublisherLayout({ children }: { children: React.ReactNod
           <main className="flex-1 min-w-0 w-full">{children}</main>
         </div>
       </div>
+
+      {/* Header Quick Top-Up Modal */}
+      <WalletTopupModal
+        isOpen={isHeaderTopupOpen}
+        onClose={() => setIsHeaderTopupOpen(false)}
+        onSuccess={() => refreshUserData()}
+      />
     </div>
   );
 }

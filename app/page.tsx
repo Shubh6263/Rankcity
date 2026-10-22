@@ -170,11 +170,15 @@ export default function HomePage() {
         </div>
 
         <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20 text-center flex flex-col items-center">
-          <span className="text-xs font-bold uppercase tracking-widest text-blue-400 mb-6">
-            What's around you?
-          </span>
+          {/* Heading text */}
+          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-tight max-w-3xl drop-shadow-sm">
+            Discover the Best Businesses in Your City
+          </h1>
+          <p className="mt-3.5 text-sm sm:text-base text-neutral-200 max-w-2xl font-normal leading-relaxed drop-shadow-sm mb-7">
+            Top-rated, trusted and verified local businesses — all in one place.
+          </p>
 
-          {/* Search bar — above heading text */}
+          {/* Unified Hero Search bar */}
           <form
             onSubmit={handleSearchSubmit}
             className="w-full max-w-3xl bg-white p-2 sm:p-2.5 rounded-2xl shadow-2xl flex flex-col sm:flex-row items-center gap-2 border border-neutral-100"
@@ -237,14 +241,6 @@ export default function HomePage() {
               <span>Using your live GPS location: <strong>{userArea}</strong> in {userCity}</span>
             </div>
           )}
-
-          {/* Heading text — below search bar */}
-          <h1 className="mt-8 text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-tight max-w-3xl drop-shadow-sm">
-            Discover the Best Businesses in Your City
-          </h1>
-          <p className="mt-3.5 text-sm sm:text-base text-neutral-200 max-w-2xl font-normal leading-relaxed drop-shadow-sm">
-            Top-rated, trusted and verified local businesses — all in one place.
-          </p>
         </div>
       </section>
 
@@ -273,65 +269,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Standalone Search Bar — above Discover sections */}
-      <section className="bg-white pt-10 pb-2">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6">
-          <form
-            onSubmit={handleSearchSubmit}
-            className="w-full bg-white rounded-2xl shadow-md border border-neutral-200 p-2 sm:p-2.5 flex flex-col sm:flex-row items-center gap-2"
-          >
-            <div className="flex items-center gap-2.5 px-3.5 flex-1 w-full">
-              <Search className="w-5 h-5 text-neutral-400 shrink-0" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search hotels, restaurants, hospitals..."
-                className="w-full text-sm text-neutral-800 placeholder:text-neutral-400 bg-transparent border-0 focus:outline-none py-2.5"
-              />
-            </div>
-            <div className="hidden sm:block h-7 w-px bg-neutral-200 shrink-0" />
-            <div className="flex items-center gap-1.5 px-3 border-t sm:border-t-0 border-neutral-200 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={requestCurrentLocation}
-                disabled={isLocLoading}
-                title="Detect GPS location"
-                className="p-1.5 hover:bg-neutral-100 rounded-lg text-blue-600 transition-colors cursor-pointer shrink-0"
-              >
-                {isLocLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-                ) : locSource === 'browser_gps' ? (
-                  <Navigation2 className="w-4 h-4 text-emerald-600 fill-emerald-600" />
-                ) : (
-                  <Navigation2 className="w-4 h-4 text-blue-600" />
-                )}
-              </button>
-              <select
-                value={selectedCity}
-                onChange={(e) => setSelectedCity(e.target.value)}
-                className="text-xs font-semibold bg-transparent border-0 focus:outline-none text-neutral-800 py-2.5 cursor-pointer capitalize"
-              >
-                {CITIES_DIRECTORY.map((c) => (
-                  <option key={c.slug} value={c.slug}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button
-              type="submit"
-              className="w-full sm:w-auto px-7 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md hover:shadow-lg whitespace-nowrap cursor-pointer flex items-center justify-center"
-            >
-              Search
-            </button>
-          </form>
-        </div>
-      </section>
-
       {/* Section 1: Sponsored Near You 🔥 */}
       <section className="pt-10 pb-12 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10">
           <div className="flex items-center justify-between mb-7">
             <div className="flex items-center gap-2">
               <h2 className="text-xl sm:text-2xl font-black text-neutral-900 tracking-tight">
@@ -398,7 +338,7 @@ export default function HomePage() {
 
       {/* Section 2: Top Rated Businesses ⭐ (Organic Quality — Non-Paid) */}
       <section className="py-12 bg-neutral-50/70 border-t border-neutral-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10">
           <div className="flex items-center justify-between mb-7">
             <div>
               <div className="flex items-center gap-2">
@@ -460,7 +400,7 @@ export default function HomePage() {
 
       {/* Section 3: Grow Your Business with RankCity Banner */}
       <section className="py-14 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10">
           <div className="bg-gradient-to-r from-blue-50/80 via-indigo-50/40 to-pink-50/30 border border-blue-100 rounded-3xl p-8 sm:p-12 flex flex-col md:flex-row items-center justify-between gap-8 shadow-xs">
             <div className="max-w-xl space-y-3">
               <h2 className="text-2xl sm:text-3xl font-black text-neutral-950 tracking-tight">

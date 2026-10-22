@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Website } from '@/types';
-import { CheckCircle2, XCircle, AlertTriangle, ShieldCheck, ExternalLink, Star } from 'lucide-react';
+import { CheckCircle2, XCircle, AlertTriangle, ShieldCheck, ExternalLink, Star, Search } from 'lucide-react';
 
 export default function AdminWebsitesPage() {
   const [websites, setWebsites] = useState<Website[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const fetchWebsites = async () => {
     try {
@@ -49,18 +50,44 @@ export default function AdminWebsitesPage() {
     }
   };
 
+  const filteredWebsites = useMemo(() => {
+    if (!searchQuery.trim()) return websites;
+    const q = searchQuery.toLowerCase().trim();
+    return websites.filter((web) => {
+      const matchCode = web.businessCode ? web.businessCode.toLowerCase().includes(q) : false;
+      const matchName = (web.title || web.name || '').toLowerCase().includes(q);
+      const matchUrl = (web.url || web.website || '').toLowerCase().includes(q);
+      const matchId = (web.id || '').toLowerCase().includes(q);
+      return matchCode || matchName || matchUrl || matchId;
+    });
+  }, [websites, searchQuery]);
+
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-2xl border border-neutral-200 p-6 shadow-sm">
-        <span className="text-xs font-semibold text-neutral-400 uppercase tracking-wider block">
-          Directory Governance
-        </span>
-        <h1 className="text-2xl font-bold text-neutral-900">
-          Website Management & Moderation
-        </h1>
-        <p className="text-xs text-neutral-500 mt-0.5">
-          Review HTTPS compliance, verify legitimate businesses, and suspend fraudulent domains.
-        </p>
+      <div className="bg-white rounded-2xl border border-neutral-200 p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span className="text-xs font-semibold text-neutral-400 uppercase tracking-wider block">
+            Directory Governance
+          </span>
+          <h1 className="text-2xl font-bold text-neutral-900">
+            Website & Business Management
+          </h1>
+          <p className="text-xs text-neutral-500 mt-0.5">
+            Manage business codes, review HTTPS compliance, verify listings, and inspect internal IDs.
+          </p>
+        </div>
+
+        {/* Developer & Admin Search Bar */}
+        <div className="relative w-full sm:w-80">
+          <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by Code (e.g. MC-IND), Name..."
+            className="w-full pl-9 pr-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
       </div>
 
       <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm overflow-hidden">
@@ -68,7 +95,7 @@ export default function AdminWebsitesPage() {
           <table className="w-full text-left text-xs">
             <thead className="bg-neutral-50 text-neutral-500 border-b border-neutral-200 uppercase font-semibold text-[10px]">
               <tr>
-                <th className="py-3 px-6">Website / URL</th>
+                <th className="py-3 px-6">Business / Code / URL</th>
                 <th className="py-3 px-6">Status</th>
                 <th className="py-3 px-6">Verified</th>
                 <th className="py-3 px-6">Featured</th>
@@ -77,22 +104,32 @@ export default function AdminWebsitesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100 text-neutral-700">
-              {websites.length === 0 ? (
+              {filteredWebsites.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-xs text-neutral-500">
-                    No businesses or websites currently registered. The directory is clean.
+                    {searchQuery ? `No businesses matched "${searchQuery}".` : 'No businesses registered yet.'}
                   </td>
                 </tr>
               ) : (
-                websites.map((web) => (
+                filteredWebsites.map((web) => (
                   <tr key={web.id} className="hover:bg-neutral-50">
                     <td className="py-3.5 px-6">
-                      <div className="font-bold text-neutral-900">{web.title || web.name}</div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-neutral-900">{web.title || web.name}</span>
+                        {web.businessCode && (
+                          <span
+                            className="font-mono text-[10px] bg-neutral-100 text-neutral-800 font-bold px-1.5 py-0.5 rounded border border-neutral-200 select-all tracking-wider"
+                            title="Internal System Business Code"
+                          >
+                            {web.businessCode}
+                          </span>
+                        )}
+                      </div>
                       <a
                         href={web.url || web.website || '#'}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-neutral-500 font-mono text-[11px] hover:underline flex items-center gap-1"
+                        className="text-neutral-500 font-mono text-[11px] hover:underline flex items-center gap-1 mt-0.5"
                       >
                         <span>{web.url || web.website || 'No URL'}</span>
                         <ExternalLink className="w-3 h-3 text-neutral-400" />

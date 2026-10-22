@@ -1,20 +1,24 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/lib/auth/context';
 import { formatINR } from '@/lib/currency';
 import { WalletTransaction } from '@/types';
 import { WalletTopupModal } from '@/components/publisher/WalletTopupModal';
 import { Wallet, Plus, ArrowDownLeft, ArrowUpRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { subscribePaymentUpdates } from '@/lib/events';
 
 export default function PublisherWalletPage() {
   const { currentUser, wallet, refreshUserData } = useAuth();
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [isTopupModalOpen, setIsTopupModalOpen] = useState(false);
 
-  const fetchTransactions = async () => {
+  const fetchTransactions = useCallback(async () => {
+    if (!currentUser.id || currentUser.id === 'guest_user') return;
     try {
-      const res = await fetch(`/api/wallet?userId=${currentUser.id}`);
+      const res = await fetch(`/api/wallet?userId=${currentUser.id}&_t=${Date.now()}`, {
+        cache: 'no-store',
+      });
       if (res.ok) {
         const data = await res.json();
         setTransactions(data.transactions || []);
@@ -22,11 +26,40 @@ export default function PublisherWalletPage() {
     } catch (e) {
       console.error(e);
     }
-  };
+  }, [currentUser.id]);
 
   useEffect(() => {
     fetchTransactions();
-  }, [currentUser.id]);
+  }, [fetchTransactions]);
+
+  // Subscribe to real-time wallet & payment updates across components and tabs
+  useEffect(() => {
+    const unsubscribe = subscribePaymentUpdates(() => {
+      fetchTransactions();
+      refreshUserData();
+    });
+
+    const handleFocus = () => {
+      fetchTransactions();
+      refreshUserData();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchTransactions();
+        refreshUserData();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [fetchTransactions, refreshUserData]);
 
   const totalPaise = wallet?.balancePaise || 0;
   const reservedPaise = wallet?.reservedPaise || 0;

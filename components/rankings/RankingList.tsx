@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Website, Campaign, Business } from '@/types';
 import { formatINR } from '@/lib/currency';
 import { useAuth } from '@/lib/auth/context';
@@ -26,8 +27,17 @@ interface RankingListProps {
 }
 
 export function RankingList({ items, onBidClick, onRecordClick }: RankingListProps) {
+  const router = useRouter();
   const { currentUser } = useAuth();
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
+
+  const handleCardClick = (e: React.MouseEvent, slug: string) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('a') || target.closest('button')) {
+      return;
+    }
+    router.push(`/business/${slug}`);
+  };
 
   const toggleFavorite = (e: React.MouseEvent, id: string) => {
     e.preventDefault();
@@ -74,7 +84,13 @@ export function RankingList({ items, onBidClick, onRecordClick }: RankingListPro
         return (
           <div
             key={campaign.id}
-            className="bg-white rounded-2xl border border-neutral-100 hover:border-neutral-200 shadow-xs hover:shadow-md transition-all p-4 flex flex-col sm:flex-row items-stretch gap-4 group relative"
+            onClick={(e) => handleCardClick(e, biz.slug)}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') router.push(`/business/${biz.slug}`);
+            }}
+            className="bg-white rounded-2xl border border-neutral-100 hover:border-neutral-200 shadow-xs hover:shadow-md transition-all p-4 flex flex-col sm:flex-row items-stretch gap-4 group relative cursor-pointer"
           >
             {/* Left: Thumbnail Image */}
             <div className="relative w-full sm:w-52 md:w-56 h-40 sm:h-36 shrink-0 rounded-xl overflow-hidden bg-neutral-100">

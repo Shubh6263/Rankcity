@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth/context';
 import { formatINR, rupeesToPaise, paiseToRupees } from '@/lib/currency';
@@ -16,6 +16,7 @@ import {
   Shield,
   X,
 } from 'lucide-react';
+import { subscribePaymentUpdates } from '@/lib/events';
 
 export default function PublisherBidsPage() {
   const { currentUser, wallet, refreshUserData } = useAuth();
@@ -30,21 +31,53 @@ export default function PublisherBidsPage() {
   const [showOutbidAlert, setShowOutbidAlert] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        const res = await fetch(`/api/publisher/dashboard?publisherId=${currentUser.id}`);
-        if (res.ok) {
-          const data = await res.json();
-          setBids(data.recentBids || []);
-          setCampaigns(data.campaigns || []);
-        }
-      } catch (e) {
-        console.error(e);
+  const loadData = useCallback(async () => {
+    if (!currentUser.id || currentUser.id === 'guest_user') return;
+    try {
+      const res = await fetch(`/api/publisher/dashboard?publisherId=${currentUser.id}&_t=${Date.now()}`, {
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setBids(data.recentBids || []);
+        setCampaigns(data.campaigns || []);
       }
+    } catch (e) {
+      console.error(e);
     }
-    loadData();
   }, [currentUser.id]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    const unsubscribe = subscribePaymentUpdates(() => {
+      loadData();
+      refreshUserData();
+    });
+
+    const handleFocus = () => {
+      loadData();
+      refreshUserData();
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadData();
+        refreshUserData();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [loadData, refreshUserData]);
 
   const handleConfirmBid = () => {
     setCurrentMaxBidRupees(newMaxBidRupees);

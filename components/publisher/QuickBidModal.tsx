@@ -5,6 +5,7 @@ import { Campaign, Website } from '@/types';
 import { formatINR, rupeesToPaise, paiseToRupees } from '@/lib/currency';
 import { useAuth } from '@/lib/auth/context';
 import { X, Zap, Shield, AlertCircle, ArrowUpRight, CheckCircle2 } from 'lucide-react';
+import { notifyPaymentUpdated } from '@/lib/events';
 
 interface QuickBidModalProps {
   isOpen: boolean;
@@ -108,6 +109,7 @@ export function QuickBidModal({
       }
 
       setSuccessMsg(data.message || 'Bid successfully recorded!');
+      notifyPaymentUpdated({ userId: currentUser.id, campaignId: campaign.id });
       await refreshUserData();
       setTimeout(() => {
         onBidSuccess();
