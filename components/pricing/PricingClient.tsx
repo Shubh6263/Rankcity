@@ -36,7 +36,6 @@ import {
   Layers,
   Sparkles,
 } from 'lucide-react';
-import { generateBreadcrumbSchema, generateFAQSchema } from '@/lib/seo/schema';
 
 export function PricingClient() {
   // Calculator state
@@ -95,32 +94,6 @@ export function PricingClient() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-neutral-900">
-      {/* Schema.org Breadcrumbs & AEO FAQ for Pricing */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(
-            generateBreadcrumbSchema([
-              { name: 'Home', url: 'https://rankcity.in' },
-              { name: 'Pricing & Plans', url: 'https://rankcity.in/pricing' },
-            ])
-          ),
-        }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(
-            generateFAQSchema(
-              faqItems.map((f) => ({
-                question: f.question,
-                answer: f.answer,
-              }))
-            )
-          ),
-        }}
-      />
-
       <RoleSwitcherBar />
       <Navbar />
 

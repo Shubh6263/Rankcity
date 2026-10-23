@@ -38,7 +38,6 @@ import {
   Car,
 } from 'lucide-react';
 import { useViewMode } from '@/lib/layout/viewMode';
-import { generateBreadcrumbSchema, generateFAQSchema } from '@/lib/seo/schema';
 import { CITIES_DIRECTORY } from '@/lib/location/cities';
 
 function OfficialWhatsAppIcon({ className = 'w-5 h-5' }: { className?: string }) {
@@ -250,37 +249,6 @@ export function ExploreClient() {
 
   return (
     <div className="min-h-screen flex flex-col bg-neutral-50 text-neutral-900">
-      {/* Schema.org Breadcrumbs & AEO FAQ for Explore Directory */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(
-            generateBreadcrumbSchema([
-              { name: 'Home', url: '/' },
-              { name: `Explore ${selectedCity} Businesses`, url: '/explore' },
-            ])
-          ),
-        }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(
-            generateFAQSchema([
-              {
-                question: `How can I find top verified businesses in ${selectedCity}?`,
-                answer: `Use RankCity's interactive category filters, star rating sorting, and verified badges to compare and contact trusted local businesses in ${selectedCity}.`,
-              },
-              {
-                question: 'Are reviews on RankCity verified?',
-                answer:
-                  'Yes, RankCity monitors and moderates customer reviews to prevent spam and ensure genuine consumer feedback.',
-              },
-            ])
-          ),
-        }}
-      />
-
       <RoleSwitcherBar />
       <Navbar />
 

@@ -17,11 +17,6 @@ import { BusinessCard } from '@/components/business/BusinessCard';
 import { useViewMode } from '@/lib/layout/viewMode';
 import { BusinessListSkeleton } from '@/components/business/BusinessCardSkeleton';
 import {
-  generateBreadcrumbSchema,
-  generateCategoryItemListSchema,
-  generateFAQSchema,
-} from '@/lib/seo/schema';
-import {
   Search,
   MapPin,
   SlidersHorizontal,
@@ -230,37 +225,6 @@ export function RankingBoardClient({ params, category: propCategory, location: p
 
   return (
     <div className="min-h-screen flex flex-col bg-neutral-50 text-neutral-900">
-      {/* Schema.org Breadcrumbs & AEO FAQ for Local Search */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(
-            generateBreadcrumbSchema([
-              { name: 'Home', url: '/' },
-              { name: location?.city || locationSlug, url: `/${locationSlug}` },
-              { name: category?.name || categorySlug, url: `/${locationSlug}/${categorySlug}` },
-            ])
-          ),
-        }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(
-            generateFAQSchema([
-              {
-                question: `What are the best ${category?.name || 'businesses'} in ${location?.city || locationSlug}?`,
-                answer: `Verified ${category?.name || 'businesses'} in ${location?.city || locationSlug} can be explored directly on RankCity with authentic ratings, customer reviews, and direct WhatsApp, phone, and navigation details.`,
-              },
-              {
-                question: `How can I contact ${category?.name || 'businesses'} in ${location?.city || locationSlug}?`,
-                answer: `You can directly tap Call, WhatsApp, or Google Maps Directions buttons on any listing on RankCity with zero intermediary charges.`,
-              },
-            ])
-          ),
-        }}
-      />
-
       <RoleSwitcherBar />
       <Navbar />
 

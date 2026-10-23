@@ -5,26 +5,12 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { RoleSwitcherBar } from '@/components/shared/RoleSwitcherBar';
 import { Mail, Phone, MapPin, CheckCircle2 } from 'lucide-react';
-import { generateBreadcrumbSchema } from '@/lib/seo/schema';
 
 export function ContactClient() {
   const [submitted, setSubmitted] = useState(false);
 
   return (
     <div className="min-h-screen flex flex-col bg-neutral-50 text-neutral-900">
-      {/* Schema.org Breadcrumbs */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(
-            generateBreadcrumbSchema([
-              { name: 'Home', url: '/' },
-              { name: 'Contact & Support', url: '/contact' },
-            ])
-          ),
-        }}
-      />
-
       <RoleSwitcherBar />
       <Navbar />
 

@@ -19,8 +19,9 @@ export async function generateMetadata({ params }: BusinessPageProps): Promise<M
 
   if (!business) {
     return {
-      title: 'Business Profile | RankCity',
-      description: 'Find verified businesses, customer ratings, direct contact numbers, and directions on RankCity.',
+      title: 'Business Not Found | RankCity',
+      description: 'The requested business listing was not found on RankCity.',
+      robots: { index: false, follow: false },
     };
   }
 
@@ -28,9 +29,13 @@ export async function generateMetadata({ params }: BusinessPageProps): Promise<M
   const catName = category?.name || 'Local Business';
   const city = business.city || 'Indore';
   const localityStr = business.locality && business.locality !== 'All Localities' ? `${business.locality}, ` : '';
+  const ratingStr =
+    business.rating > 0 && business.reviewCount > 0
+      ? ` Verified rating: ${business.rating.toFixed(1)}★ (${business.reviewCount}+ reviews).`
+      : '';
 
   const title = `${business.name} - ${city} | Verified Reviews, Contact & Location | RankCity`;
-  const description = `${business.name} in ${localityStr}${city}. Phone: ${business.phone}. Verified rating: ${business.rating > 0 ? business.rating : '4.5'}★ (${business.reviewCount || 10}+ reviews). View address, services, photos, and direct WhatsApp contact.`;
+  const description = `${business.name} in ${localityStr}${city}. Phone: ${business.phone || 'Direct listing'}.${ratingStr} View address, services, photos, and direct WhatsApp contact.`;
 
   const coverImg = business.coverImage || `${APP_BASE_URL}/og-image.jpg`;
 

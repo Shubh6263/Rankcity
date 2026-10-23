@@ -2,9 +2,19 @@ import { MetadataRoute } from 'next';
 import { initialCategories, initialLocations } from '@/lib/db/initialData';
 import { db } from '@/lib/db';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://rankcity.in';
   const currentDate = new Date().toISOString();
+
+  const uniqueUrls = new Set<string>();
+  const sitemapEntries: MetadataRoute.Sitemap = [];
+
+  function addEntry(entry: MetadataRoute.Sitemap[number]) {
+    if (!uniqueUrls.has(entry.url)) {
+      uniqueUrls.add(entry.url);
+      sitemapEntries.push(entry);
+    }
+  }
 
   // 1. High-priority Static Core Pages
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -81,30 +91,31 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.4,
     },
   ];
+  staticRoutes.forEach(addEntry);
 
-  // 2. City Directory Landing Pages (GEO Local Search)
-  const cityRoutes: MetadataRoute.Sitemap = initialLocations.map((loc) => ({
-    url: `${baseUrl}/${loc.slug}`,
-    lastModified: currentDate,
-    changeFrequency: loc.locality === 'All Localities' ? 'daily' : 'weekly',
-    priority: loc.locality === 'All Localities' ? 0.9 : 0.8,
-  }));
+  // 2. City & Locality Directory Landing Pages (GEO Local Search)
+  for (const loc of initialLocations) {
+    addEntry({
+      url: `${baseUrl}/${loc.slug}`,
+      lastModified: currentDate,
+      changeFrequency: loc.locality === 'All Localities' ? 'daily' : 'weekly',
+      priority: loc.locality === 'All Localities' ? 0.9 : 0.8,
+    });
+  }
 
-  // 3. City + Category Discovery Pages (e.g. /indore/hotels, /mumbai/restaurants)
+  // 3. City + Category Discovery Pages & Ranking Boards
   const primaryCities = initialLocations.filter((l) => l.locality === 'All Localities');
-  const cityCategoryRoutes: MetadataRoute.Sitemap = [];
-  const rankingRoutes: MetadataRoute.Sitemap = [];
 
   for (const loc of primaryCities) {
     for (const cat of initialCategories) {
-      cityCategoryRoutes.push({
+      addEntry({
         url: `${baseUrl}/${loc.slug}/${cat.slug}`,
         lastModified: currentDate,
         changeFrequency: 'daily',
         priority: 0.95,
       });
 
-      rankingRoutes.push({
+      addEntry({
         url: `${baseUrl}/rankings/${cat.slug}/${loc.slug}`,
         lastModified: currentDate,
         changeFrequency: 'weekly',
@@ -114,18 +125,16 @@ export default function sitemap(): MetadataRoute.Sitemap {
   }
 
   // 4. Canonical Business Profile Detail Pages (LocalBusiness GEO entities)
-  const businessRoutes: MetadataRoute.Sitemap = db.businesses.map((biz) => ({
-    url: `${baseUrl}/business/${biz.slug}`,
-    lastModified: biz.createdAt || currentDate,
-    changeFrequency: 'weekly',
-    priority: 0.85,
-  }));
+  for (const biz of db.businesses) {
+    if (biz.slug) {
+      addEntry({
+        url: `${baseUrl}/business/${biz.slug}`,
+        lastModified: biz.createdAt || currentDate,
+        changeFrequency: 'weekly',
+        priority: 0.85,
+      });
+    }
+  }
 
-  return [
-    ...staticRoutes,
-    ...cityRoutes,
-    ...cityCategoryRoutes,
-    ...rankingRoutes,
-    ...businessRoutes,
-  ];
+  return sitemapEntries;
 }

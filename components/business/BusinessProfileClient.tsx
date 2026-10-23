@@ -7,7 +7,6 @@ import { Footer } from '@/components/layout/Footer';
 import { RoleSwitcherBar } from '@/components/shared/RoleSwitcherBar';
 import { useAuth } from '@/lib/auth/context';
 import { Business, Review } from '@/types';
-import { generateLocalBusinessSchema, generateBreadcrumbSchema } from '@/lib/seo/schema';
 import { getOptimizedImageUrl } from '@/lib/cache/dataCache';
 import {
   Phone,
@@ -353,26 +352,6 @@ export function BusinessProfileClient({ slug, initialBusiness }: BusinessProfile
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-neutral-900">
-      {/* Schema.org LocalBusiness & BreadcrumbList JSON-LD for Rich Snippets & GEO */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(generateLocalBusinessSchema(business)),
-        }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(
-            generateBreadcrumbSchema([
-              { name: 'Home', url: '/' },
-              { name: business.city || 'Indore', url: `/${(business.city || 'indore').toLowerCase()}/hotels` },
-              { name: business.name, url: `/business/${business.slug}` },
-            ])
-          ),
-        }}
-      />
-
       <RoleSwitcherBar />
       <Navbar />
 

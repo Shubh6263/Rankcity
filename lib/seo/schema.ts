@@ -1,4 +1,5 @@
 import { Business, Category, LocationHierarchy, Review } from '@/types';
+import { initialLocations } from '@/lib/db/initialData';
 
 export const APP_BASE_URL =
   process.env.NEXT_PUBLIC_APP_URL || 'https://rankcity.in';
@@ -36,6 +37,14 @@ export function getSchemaTypeForCategory(categoryId: string): string {
 export function generateLocalBusinessSchema(business: Business, reviews?: Review[]) {
   const schemaType = getSchemaTypeForCategory(business.categoryId);
 
+  const matchedLoc = initialLocations.find(
+    (l) => l.city.toLowerCase() === (business.city || '').toLowerCase()
+  );
+  const city = business.city || matchedLoc?.city || 'Indore';
+  const state = business.state || matchedLoc?.state || 'Madhya Pradesh';
+  const lat = business.latitude || matchedLoc?.latitude || 22.7196;
+  const lng = business.longitude || matchedLoc?.longitude || 75.8577;
+
   const images: string[] = [];
   if (business.coverImage) images.push(business.coverImage);
   if (Array.isArray(business.photos)) {
@@ -54,65 +63,77 @@ export function generateLocalBusinessSchema(business: Business, reviews?: Review
     name: business.name,
     description:
       business.description ||
-      `Top-rated ${business.name} in ${business.city || 'Indore'}. Verified business listing on RankCity.`,
+      `Top-rated ${business.name} in ${city}, ${state}. Verified business listing on RankCity.`,
     url: `${APP_BASE_URL}/business/${business.slug}`,
-    telephone: business.phone,
     image: images,
     priceRange: business.priceRange || '₹₹',
     currenciesAccepted: 'INR',
     paymentAccepted: 'Cash, Credit Card, Debit Card, UPI, Net Banking',
     areaServed: {
       '@type': 'AdministrativeArea',
-      name: business.city || 'Indore',
+      name: city,
     },
     address: {
       '@type': 'PostalAddress',
-      streetAddress: business.address,
-      addressLocality: business.city || 'Indore',
-      addressRegion: business.state || 'Madhya Pradesh',
-      postalCode: business.pincode || '452010',
+      streetAddress: business.address || city,
+      addressLocality: city,
+      addressRegion: state,
       addressCountry: 'IN',
+      ...(business.pincode ? { postalCode: business.pincode } : {}),
     },
     geo: {
       '@type': 'GeoCoordinates',
-      latitude: business.latitude || 22.7533,
-      longitude: business.longitude || 75.8937,
+      latitude: lat,
+      longitude: lng,
     },
-    hasMap: `https://maps.google.com/?q=${encodeURIComponent(`${business.name}, ${business.address}`)}`,
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: business.rating > 0 ? business.rating : 4.5,
-      reviewCount: business.reviewCount && business.reviewCount > 0 ? business.reviewCount : 10,
-      bestRating: '5',
-      worstRating: '1',
-    },
-    openingHoursSpecification: [
-      {
-        '@type': 'OpeningHoursSpecification',
-        dayOfWeek: [
-          'Monday',
-          'Tuesday',
-          'Wednesday',
-          'Thursday',
-          'Friday',
-          'Saturday',
-          'Sunday',
-        ],
-        opens: '09:00',
-        closes: '22:00',
-      },
-    ],
-    potentialAction: [
+  };
+
+  if (business.phone) {
+    schema.telephone = business.phone;
+    schema.potentialAction = [
       {
         '@type': 'CommunicateAction',
         target: [`tel:${business.phone}`],
         name: 'Call Business',
       },
-    ],
-  };
+    ];
+  }
 
-  if (business.website) {
-    schema.sameAs = [business.website];
+  if (business.email) {
+    schema.email = business.email;
+  }
+
+  const mapUrl =
+    business.directionsUrl ||
+    business.mapLink ||
+    (business.address
+      ? `https://maps.google.com/?q=${encodeURIComponent(`${business.name}, ${business.address}, ${city}`)}`
+      : undefined);
+  if (mapUrl) {
+    schema.hasMap = mapUrl;
+  }
+
+  // Only emit AggregateRating if actual reviews or positive rating exists
+  if (business.rating > 0 && business.reviewCount && business.reviewCount > 0) {
+    schema.aggregateRating = {
+      '@type': 'AggregateRating',
+      ratingValue: Number(business.rating.toFixed(1)),
+      reviewCount: business.reviewCount,
+      bestRating: '5',
+      worstRating: '1',
+    };
+  }
+
+  // SameAs social links & web properties
+  const sameAs: string[] = [];
+  if (business.website) sameAs.push(business.website);
+  if (business.googleBusinessUrl) sameAs.push(business.googleBusinessUrl);
+  if (business.socialLinks?.instagram) sameAs.push(business.socialLinks.instagram);
+  if (business.socialLinks?.facebook) sameAs.push(business.socialLinks.facebook);
+  if (business.socialLinks?.twitter) sameAs.push(business.socialLinks.twitter);
+  if (business.socialLinks?.linkedin) sameAs.push(business.socialLinks.linkedin);
+  if (sameAs.length > 0) {
+    schema.sameAs = sameAs;
   }
 
   if (business.amenities && business.amenities.length > 0) {

@@ -2,9 +2,11 @@ import type { Metadata } from 'next';
 import { HomePageClient } from '@/components/home/HomePageClient';
 import {
   generateGenericItemListSchema,
+  generateFAQSchema,
   APP_BASE_URL,
 } from '@/lib/seo/schema';
 import { initialLocations } from '@/lib/db/initialData';
+import { HOME_FAQS } from '@/lib/seo/homeFaqs';
 
 export const metadata: Metadata = {
   title: 'RankCity - Discover the Best Businesses in Your City | Local Search & Verified Rankings',
@@ -76,11 +78,22 @@ export default function HomePage() {
     }))
   );
 
+  const homeFaqSchema = generateFAQSchema(
+    HOME_FAQS.map((f) => ({
+      question: f.q,
+      answer: f.a,
+    }))
+  );
+
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(cityHubItemListSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(homeFaqSchema) }}
       />
       <HomePageClient />
     </>

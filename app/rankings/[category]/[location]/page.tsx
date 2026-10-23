@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { db } from '@/lib/db';
-import { APP_BASE_URL } from '@/lib/seo/schema';
+import { APP_BASE_URL, generateBreadcrumbSchema } from '@/lib/seo/schema';
 import { RankingBoardClient } from '@/components/rankings/RankingBoardClient';
 
 interface RankingPageProps {
@@ -38,6 +38,24 @@ export async function generateMetadata({ params }: RankingPageProps): Promise<Me
 }
 
 export default async function RankingBoardPage({ params }: RankingPageProps) {
-  const { category, location } = await params;
-  return <RankingBoardClient category={category} location={location} />;
+  const { category: categorySlug, location: locationSlug } = await params;
+  const cityName = formatCityName(locationSlug);
+  const category = db.getCategoryBySlug(categorySlug) || db.getCategoryById(categorySlug);
+  const catName = category?.name || categorySlug;
+
+  const breadcrumbSchema = generateBreadcrumbSchema([
+    { name: 'Home', url: '/' },
+    { name: cityName, url: `/${locationSlug}` },
+    { name: `${catName} Rankings`, url: `/rankings/${categorySlug}/${locationSlug}` },
+  ]);
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+      />
+      <RankingBoardClient category={categorySlug} location={locationSlug} />
+    </>
+  );
 }

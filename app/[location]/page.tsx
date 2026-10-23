@@ -48,72 +48,111 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   education: <GraduationCap className="w-5 h-5 text-indigo-600" />,
 };
 
-function formatCityName(slug: string): string {
-  if (slug === 'new-delhi' || slug === 'delhi') return 'New Delhi';
-  return slug
+import { LocationHierarchy } from '@/types';
+
+function resolveLocationRecord(slug: string): LocationHierarchy | null {
+  const s = (slug || '').toLowerCase().trim();
+  if (!s) return null;
+
+  // 1. Direct slug or city match in db.locations
+  const found = db.locations.find(
+    (l) =>
+      l.slug.toLowerCase() === s ||
+      l.city.toLowerCase() === s ||
+      (s === 'delhi' && l.city.toLowerCase() === 'new delhi') ||
+      (s === 'new-delhi' && l.city.toLowerCase() === 'new delhi')
+  );
+  if (found) return found;
+
+  // 2. Format name and check city match
+  const formatted = s
     .split('-')
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
+
+  const byFormatted = db.locations.find(
+    (l) => l.city.toLowerCase() === formatted.toLowerCase()
+  );
+  if (byFormatted) return byFormatted;
+
+  return null;
+}
+
+function getLocationDisplayName(loc: LocationHierarchy): { displayName: string; cityName: string; stateName: string } {
+  const isLocality = Boolean(loc.locality && loc.locality !== 'All Localities');
+  const cityName = loc.city;
+  const stateName = loc.state || 'India';
+  const displayName = isLocality ? `${loc.locality}, ${loc.city}` : loc.city;
+  return { displayName, cityName, stateName };
 }
 
 export async function generateMetadata({ params }: LocationPageProps): Promise<Metadata> {
   const { location: locationSlug } = await params;
-  const cityName = formatCityName(locationSlug);
-  const loc = db.locations.find(
-    (l) => l.slug.toLowerCase() === locationSlug.toLowerCase() || l.city.toLowerCase() === cityName.toLowerCase()
-  );
-  const stateName = loc?.state || 'India';
+  const loc = resolveLocationRecord(locationSlug);
+
+  if (!loc) {
+    return {
+      title: 'Location Not Found | RankCity',
+      description: 'The requested city or locality directory was not found on RankCity.',
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const { displayName, cityName, stateName } = getLocationDisplayName(loc);
 
   return {
-    title: `Best Businesses, Services & Local Rankings in ${cityName} | RankCity`,
-    description: `Discover top-rated, verified businesses in ${cityName}, ${stateName}. Compare hotels, restaurants, hospitals, doctors, and professional services with authentic reviews and direct contact on RankCity.`,
+    title: `Best Businesses, Services & Local Rankings in ${displayName} | RankCity`,
+    description: `Discover top-rated, verified businesses in ${displayName}, ${stateName}. Compare hotels, restaurants, hospitals, doctors, and professional services with authentic reviews and direct contact on RankCity.`,
     keywords: [
-      `${cityName} businesses`,
-      `best services in ${cityName}`,
-      `top rated places in ${cityName}`,
-      `hotels in ${cityName}`,
-      `restaurants in ${cityName}`,
-      `hospitals in ${cityName}`,
-      `local business directory ${cityName}`,
+      `${displayName} businesses`,
+      `best services in ${displayName}`,
+      `top rated places in ${displayName}`,
+      `hotels in ${displayName}`,
+      `restaurants in ${displayName}`,
+      `hospitals in ${displayName}`,
+      `local business directory ${displayName}`,
     ],
     alternates: {
       canonical: `${APP_BASE_URL}/${locationSlug}`,
     },
     openGraph: {
-      title: `Best Businesses & Services in ${cityName} | RankCity`,
-      description: `Explore top-ranked verified businesses in ${cityName}, ${stateName}. Find contact info, ratings, and directions.`,
+      title: `Best Businesses & Services in ${displayName} | RankCity`,
+      description: `Explore top-ranked verified businesses in ${displayName}, ${stateName}. Find contact info, ratings, and directions.`,
       url: `${APP_BASE_URL}/${locationSlug}`,
       type: 'website',
     },
     twitter: {
       card: 'summary_large_image',
-      title: `Top Businesses in ${cityName} | RankCity`,
-      description: `Discover top-rated local services and verified listings in ${cityName}.`,
+      title: `Top Businesses in ${displayName} | RankCity`,
+      description: `Discover top-rated local services and verified listings in ${displayName}.`,
+    },
+    robots: {
+      index: true,
+      follow: true,
     },
   };
 }
 
 export default async function LocationPage({ params }: LocationPageProps) {
   const { location: locationSlug } = await params;
-  const cityName = formatCityName(locationSlug);
+  const loc = resolveLocationRecord(locationSlug);
 
-  // Match location
-  const loc = db.locations.find(
-    (l) =>
-      l.slug.toLowerCase() === locationSlug.toLowerCase() ||
-      l.city.toLowerCase() === cityName.toLowerCase() ||
-      (locationSlug === 'delhi' && l.city.toLowerCase() === 'new delhi')
-  );
+  if (!loc) {
+    notFound();
+  }
 
-  const stateName = loc?.state || 'India';
+  const { displayName, cityName, stateName } = getLocationDisplayName(loc);
 
-  // Get businesses in this city
+  // Get businesses in this city or locality
   const allBusinesses = db.businesses;
+  const isLocality = Boolean(loc.locality && loc.locality !== 'All Localities');
   const cityBusinesses = allBusinesses.filter(
     (b) =>
-      b.city.toLowerCase() === cityName.toLowerCase() ||
-      (locationSlug === 'delhi' && b.city.toLowerCase() === 'new delhi') ||
-      b.locationId === loc?.id
+      b.locationId === loc.id ||
+      (isLocality && b.locality?.toLowerCase() === loc.locality?.toLowerCase()) ||
+      (!isLocality &&
+        (b.city.toLowerCase() === cityName.toLowerCase() ||
+          (locationSlug === 'delhi' && b.city.toLowerCase() === 'new delhi')))
   );
 
   const categories = db.categories.filter((c) => c.isActive);

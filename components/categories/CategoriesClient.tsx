@@ -37,7 +37,6 @@ import {
   X,
   SlidersHorizontal,
 } from 'lucide-react';
-import { generateBreadcrumbSchema, generateFAQSchema } from '@/lib/seo/schema';
 import { CITIES_DIRECTORY } from '@/lib/location/cities';
 
 export function CategoriesClient() {
@@ -191,38 +190,6 @@ export function CategoriesClient() {
 
   return (
     <div className="min-h-screen flex flex-col bg-neutral-50 text-neutral-900 selection:bg-blue-600 selection:text-white">
-      {/* Schema.org Breadcrumbs & Category Hub AEO */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(
-            generateBreadcrumbSchema([
-              { name: 'Home', url: '/' },
-              { name: 'Categories Directory', url: '/categories' },
-            ])
-          ),
-        }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(
-            generateFAQSchema([
-              {
-                question: 'What business categories are available on RankCity?',
-                answer:
-                  'RankCity organizes local businesses into verified hierarchies including Hotels & Stays, Food & Dining, Healthcare & Clinics, Salons & Wellness, Shopping & Retail, and Automotive Services.',
-              },
-              {
-                question: 'How do I search businesses by category?',
-                answer:
-                  'Browse through the categories below or use the search bar to find specialized local services and connect directly with verified owners in your city.',
-              },
-            ])
-          ),
-        }}
-      />
-
       <RoleSwitcherBar />
       <Navbar />
 
