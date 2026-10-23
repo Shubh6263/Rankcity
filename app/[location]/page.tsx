@@ -10,6 +10,8 @@ import {
   generateBreadcrumbSchema,
   generateFAQSchema,
   generateGenericItemListSchema,
+  getCityAeoFaqs,
+  APP_BASE_URL,
 } from '@/lib/seo/schema';
 import {
   MapPin,
@@ -75,12 +77,12 @@ export async function generateMetadata({ params }: LocationPageProps): Promise<M
       `local business directory ${cityName}`,
     ],
     alternates: {
-      canonical: `https://rankcity.in/${locationSlug}`,
+      canonical: `${APP_BASE_URL}/${locationSlug}`,
     },
     openGraph: {
       title: `Best Businesses & Services in ${cityName} | RankCity`,
       description: `Explore top-ranked verified businesses in ${cityName}, ${stateName}. Find contact info, ratings, and directions.`,
-      url: `https://rankcity.in/${locationSlug}`,
+      url: `${APP_BASE_URL}/${locationSlug}`,
       type: 'website',
     },
     twitter: {
@@ -118,8 +120,8 @@ export default async function LocationPage({ params }: LocationPageProps) {
 
   // Structured Data Schemas
   const breadcrumbSchema = generateBreadcrumbSchema([
-    { name: 'Home', url: 'https://rankcity.in' },
-    { name: cityName, url: `https://rankcity.in/${locationSlug}` },
+    { name: 'Home', url: '/' },
+    { name: cityName, url: `/${locationSlug}` },
   ]);
 
   const categoryItemListSchema = generateGenericItemListSchema(
@@ -127,7 +129,7 @@ export default async function LocationPage({ params }: LocationPageProps) {
     `Browse trusted and verified businesses across industries in ${cityName}, ${stateName}.`,
     categories.map((c) => ({
       name: `${c.name} in ${cityName}`,
-      url: `https://rankcity.in/${locationSlug}/${c.slug}`,
+      url: `/${locationSlug}/${c.slug}`,
       description: `Top verified ${c.name.toLowerCase()} in ${cityName}, ${stateName}.`,
     }))
   );

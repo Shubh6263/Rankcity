@@ -250,7 +250,7 @@ export default function CustomerAccountPage() {
                           </div>
                           <span className="flex items-center gap-1 text-xs font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md">
                             <Star className="w-3 h-3 fill-amber-500" />
-                            {biz.rating}
+                            {biz.rating && Number(biz.rating) > 0 ? Number(biz.rating).toFixed(1) : 'New'}
                           </span>
                         </div>
 
@@ -356,7 +356,7 @@ export default function CustomerAccountPage() {
                         <p className="text-[11px] text-neutral-500 mt-0.5">{biz.locality}, {biz.city}</p>
                         <div className="flex items-center gap-1 text-[11px] text-amber-600 font-bold mt-1">
                           <Star className="w-3 h-3 fill-amber-500" />
-                          <span>{biz.rating} ({biz.reviewCount})</span>
+                          <span>{biz.rating && Number(biz.rating) > 0 ? Number(biz.rating).toFixed(1) : 'New'} ({biz.reviewCount || 0})</span>
                         </div>
                       </div>
 

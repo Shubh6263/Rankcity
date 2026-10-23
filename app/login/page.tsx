@@ -81,58 +81,9 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Quick Demo Persona Shortcuts */}
-          <div className="pt-4 border-t border-neutral-100">
-            <span className="block text-center text-[11px] font-semibold text-neutral-400 uppercase tracking-wider mb-3">
-              One-Click Demo Personas
-            </span>
-
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  switchUser('user_pub_2');
-                  router.push('/publisher');
-                }}
-                className="w-full p-2.5 rounded-lg border border-neutral-200 hover:border-neutral-900 hover:bg-neutral-50 text-left flex items-center justify-between transition-colors text-xs cursor-pointer"
-              >
-                <div>
-                  <strong className="text-neutral-900 block">Vikram Malhotra</strong>
-                  <span className="text-[11px] text-neutral-500">Business Owner: The Grand Palace Hotel (Rank #1)</span>
-                </div>
-                <UserCheck className="w-4 h-4 text-emerald-600" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  switchUser('user_pub_1');
-                  router.push('/publisher');
-                }}
-                className="w-full p-2.5 rounded-lg border border-neutral-200 hover:border-neutral-900 hover:bg-neutral-50 text-left flex items-center justify-between transition-colors text-xs cursor-pointer"
-              >
-                <div>
-                  <strong className="text-neutral-900 block">Dr. Amit Sharma</strong>
-                  <span className="text-[11px] text-neutral-500">Business Owner: Sharma Spine & Physio Clinic</span>
-                </div>
-                <UserCheck className="w-4 h-4 text-sky-600" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  switchUser('user_admin');
-                  router.push('/admin');
-                }}
-                className="w-full p-2.5 rounded-lg border border-neutral-200 hover:border-neutral-900 hover:bg-neutral-50 text-left flex items-center justify-between transition-colors text-xs cursor-pointer"
-              >
-                <div>
-                  <strong className="text-neutral-900 block">Rajesh Agrawal (Admin)</strong>
-                  <span className="text-[11px] text-neutral-500">Admin Console, GMV & Anti-Fraud Control</span>
-                </div>
-                <ShieldCheck className="w-4 h-4 text-amber-600" />
-              </button>
-            </div>
+          {/* Authentic Login Info */}
+          <div className="pt-4 border-t border-neutral-100 text-center text-xs text-neutral-400">
+            Sign in with your registered account credentials or Clerk ID to manage your listings.
           </div>
         </div>
       </main>

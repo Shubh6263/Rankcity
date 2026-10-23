@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 
 export interface UserCoords {
   latitude: number;
@@ -13,7 +13,7 @@ export interface UserLocationState {
   city: string; // User's real detected city/town e.g. "Indore", "Ujjain", "Dewas", "Jabalpur", etc.
   area: string; // Specific locality or neighborhood
   state: string; // State name
-  source: 'browser_gps' | 'manual';
+  source: 'browser_gps' | 'ip' | 'manual';
   isLoading: boolean;
   error: string | null;
   requestCurrentLocation: () => Promise<void>;
@@ -42,6 +42,22 @@ export function calculateDistanceKm(
   return Math.round(R * c * 10) / 10; // 1 decimal place e.g. 1.4 km
 }
 
+function cleanCityName(rawCity: string): string {
+  if (!rawCity) return 'Indore';
+  let cleaned = rawCity
+    .replace(/ district/gi, '')
+    .replace(/ tehsil/gi, '')
+    .replace(/ taluka/gi, '')
+    .replace(/ division/gi, '')
+    .replace(/ city/gi, '')
+    .replace(/ urban/gi, '')
+    .trim();
+
+  if (cleaned.toLowerCase() === 'bangalore') cleaned = 'Bengaluru';
+  if (cleaned.toLowerCase() === 'delhi') cleaned = 'New Delhi';
+  return cleaned || rawCity;
+}
+
 const LocationContext = createContext<UserLocationState | undefined>(undefined);
 
 export function LocationProvider({ children }: { children: React.ReactNode }) {
@@ -49,14 +65,192 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   const [city, setCity] = useState<string>('Indore');
   const [area, setArea] = useState<string>('All Localities');
   const [state, setState] = useState<string>('Madhya Pradesh');
-  const [source, setSource] = useState<'browser_gps' | 'manual'>('manual');
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [source, setSource] = useState<'browser_gps' | 'ip' | 'manual'>('manual');
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Restore cached location from localStorage on initial render
+  const hasGpsResolved = useRef<boolean>(false);
+
+  /**
+   * Fast reverse geocoding via BigDataCloud (CORS-friendly, sub-300ms) with Nominatim fallback
+   */
+  const reverseGeocode = useCallback(
+    async (latitude: number, longitude: number): Promise<{ city: string; area: string; state: string } | null> => {
+      // 1. Try BigDataCloud
+      try {
+        const res = await fetch(
+          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`,
+          { signal: AbortSignal.timeout(4500) }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const rawCity = data.city || data.locality || data.principalSubdivision || 'Indore';
+          const detectedCity = cleanCityName(rawCity);
+          const detectedArea = data.locality || data.principalSubdivision || 'Nearby';
+          const detectedState = data.principalSubdivision || 'Madhya Pradesh';
+          return { city: detectedCity, area: detectedArea, state: detectedState };
+        }
+      } catch (e) {
+        console.warn('BigDataCloud reverse geocode fallback:', e);
+      }
+
+      // 2. Fallback to OpenStreetMap Nominatim
+      try {
+        const geoRes = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
+          {
+            headers: {
+              'Accept-Language': 'en',
+              'User-Agent': 'RankCityApp/1.0',
+            },
+            signal: AbortSignal.timeout(5000),
+          }
+        );
+
+        if (geoRes.ok) {
+          const geoData = await geoRes.json();
+          const addr = geoData.address || {};
+          const rawCity =
+            addr.city ||
+            addr.town ||
+            addr.city_district ||
+            addr.municipality ||
+            addr.county ||
+            addr.state_district ||
+            'Indore';
+          const detectedCity = cleanCityName(rawCity);
+          const detectedArea =
+            addr.suburb ||
+            addr.neighbourhood ||
+            addr.residential ||
+            addr.village ||
+            addr.road ||
+            'Near You';
+          const detectedState = addr.state || 'Madhya Pradesh';
+          return { city: detectedCity, area: detectedArea, state: detectedState };
+        }
+      } catch (e) {
+        console.warn('Nominatim reverse geocode error:', e);
+      }
+
+      return null;
+    },
+    []
+  );
+
+  /**
+   * Fast IP Geolocation: returns in ~150-300ms without requiring device permission
+   */
+  const detectLocationByIP = useCallback(async (): Promise<{ city: string; state: string; coords: UserCoords } | null> => {
+    try {
+      const res = await fetch('https://ipwho.is/', {
+        signal: AbortSignal.timeout(3500),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.city) {
+          return {
+            city: cleanCityName(data.city),
+            state: data.region || 'India',
+            coords: {
+              latitude: data.latitude,
+              longitude: data.longitude,
+            },
+          };
+        }
+      }
+    } catch (err) {
+      console.warn('IP location fetch failed:', err);
+    }
+    return null;
+  }, []);
+
+  /**
+   * Accurate GPS Geolocation using browser device sensors (GPS/Cell/WiFi)
+   */
+  const requestCurrentLocation = useCallback(async (): Promise<void> => {
+    if (typeof window === 'undefined' || !navigator.geolocation) {
+      setError('Geolocation is not supported by your browser');
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const { latitude, longitude, accuracy } = position.coords;
+          hasGpsResolved.current = true;
+          setCoords({ latitude, longitude, accuracy });
+          setSource('browser_gps');
+
+          try {
+            const geo = await reverseGeocode(latitude, longitude);
+            if (geo) {
+              setCity(geo.city);
+              setArea(geo.area);
+              setState(geo.state);
+
+              localStorage.setItem(
+                'rankcity_user_location',
+                JSON.stringify({
+                  city: geo.city,
+                  area: geo.area,
+                  state: geo.state,
+                  coords: { latitude, longitude, accuracy },
+                  source: 'browser_gps',
+                })
+              );
+            }
+          } catch (e) {
+            console.error('Reverse geocode error:', e);
+          }
+
+          setIsLoading(false);
+          resolve();
+        },
+        async (err) => {
+          console.warn('Geolocation permission or error:', err.message);
+          // If GPS denied/failed, fall back to fast IP detection
+          const ipLoc = await detectLocationByIP();
+          if (ipLoc) {
+            setCity(ipLoc.city);
+            setArea(ipLoc.city);
+            setState(ipLoc.state);
+            setCoords(ipLoc.coords);
+            setSource('ip');
+
+            localStorage.setItem(
+              'rankcity_user_location',
+              JSON.stringify({
+                city: ipLoc.city,
+                area: ipLoc.city,
+                state: ipLoc.state,
+                coords: ipLoc.coords,
+                source: 'ip',
+              })
+            );
+          }
+
+          setIsLoading(false);
+          resolve();
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 9000,
+          maximumAge: 30000,
+        }
+      );
+    });
+  }, [reverseGeocode, detectLocationByIP]);
+
+  // AUTO-DETECT USER LOCATION ON WEBSITE AND APP LOAD
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    // 1. Immediately restore any cached location to avoid layout shift
     try {
       const cached = localStorage.getItem('rankcity_user_location');
       if (cached) {
@@ -70,121 +264,99 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-  }, []);
 
-  /**
-   * Accurate GPS Geolocation using browser device sensors (GPS/Cell/WiFi)
-   * Followed by precise reverse geocoding via OpenStreetMap BigData
-   */
-  const requestCurrentLocation = async (): Promise<void> => {
-    if (typeof window === 'undefined' || !navigator.geolocation) {
-      setError('Geolocation is not supported by your browser');
-      return;
-    }
+    // 2. Automatically track location immediately on load
+    let isCancelled = false;
 
-    setIsLoading(true);
-    setError(null);
+    const performAutoDetection = async () => {
+      setIsLoading(true);
 
-    return new Promise((resolve) => {
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          const { latitude, longitude, accuracy } = position.coords;
-          setCoords({ latitude, longitude, accuracy });
-          setSource('browser_gps');
+      // Trigger IP detection immediately (super fast in <300ms)
+      detectLocationByIP().then((ipLoc) => {
+        if (!isCancelled && ipLoc && !hasGpsResolved.current) {
+          setCity(ipLoc.city);
+          setArea(ipLoc.city);
+          setState(ipLoc.state);
+          setCoords(ipLoc.coords);
+          setSource('ip');
+          setIsLoading(false);
 
-          try {
-            // High-accuracy reverse geocoding from exact GPS coordinates
-            const geoRes = await fetch(
-              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
-              {
-                headers: {
-                  'Accept-Language': 'en',
-                  'User-Agent': 'RankCityApp/1.0',
-                },
-                signal: AbortSignal.timeout(6000),
-              }
-            );
+          localStorage.setItem(
+            'rankcity_user_location',
+            JSON.stringify({
+              city: ipLoc.city,
+              area: ipLoc.city,
+              state: ipLoc.state,
+              coords: ipLoc.coords,
+              source: 'ip',
+            })
+          );
+        }
+      });
 
-            if (geoRes.ok) {
-              const geoData = await geoRes.json();
-              const addr = geoData.address || {};
+      // Also trigger browser GPS
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            if (isCancelled) return;
+            hasGpsResolved.current = true;
+            const { latitude, longitude, accuracy } = pos.coords;
+            setCoords({ latitude, longitude, accuracy });
+            setSource('browser_gps');
 
-              // Extract actual city / town / district accurately
-              const detectedCity =
-                addr.city ||
-                addr.town ||
-                addr.city_district ||
-                addr.municipality ||
-                addr.county ||
-                addr.state_district ||
-                'Indore';
-
-              const detectedArea =
-                addr.suburb ||
-                addr.neighbourhood ||
-                addr.residential ||
-                addr.village ||
-                addr.road ||
-                'Near You';
-
-              const detectedState = addr.state || 'Madhya Pradesh';
-
-              setCity(detectedCity);
-              setArea(detectedArea);
-              setState(detectedState);
+            const geo = await reverseGeocode(latitude, longitude);
+            if (!isCancelled && geo) {
+              setCity(geo.city);
+              setArea(geo.area);
+              setState(geo.state);
 
               localStorage.setItem(
                 'rankcity_user_location',
                 JSON.stringify({
-                  city: detectedCity,
-                  area: detectedArea,
-                  state: detectedState,
+                  city: geo.city,
+                  area: geo.area,
+                  state: geo.state,
                   coords: { latitude, longitude, accuracy },
                   source: 'browser_gps',
                 })
               );
             }
-          } catch (e) {
-            console.error('Reverse geocode error:', e);
-            // Even if reverse geocode times out, we have the accurate GPS coordinates
-            setArea('Current GPS Location');
+            setIsLoading(false);
+          },
+          (err) => {
+            console.log('Browser GPS auto-track fallback to IP:', err.message);
+            if (!isCancelled) {
+              setIsLoading(false);
+            }
+          },
+          {
+            enableHighAccuracy: true,
+            timeout: 8000,
+            maximumAge: 60000,
           }
+        );
+      } else {
+        setIsLoading(false);
+      }
+    };
 
-          setIsLoading(false);
-          resolve();
-        },
-        (err) => {
-          console.warn('Geolocation permission denied or error:', err.message);
-          let userMsg = 'Unable to fetch your location';
-          if (err.code === 1) {
-            userMsg = 'Location permission was denied. Please allow location in your browser settings.';
-          } else if (err.code === 2) {
-            userMsg = 'Location position unavailable.';
-          } else if (err.code === 3) {
-            userMsg = 'Location request timed out.';
-          }
-          setError(userMsg);
-          setIsLoading(false);
-          resolve();
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 12000,
-          maximumAge: 0, // Never use stale cache, force fresh device GPS fix
-        }
-      );
-    });
-  };
+    performAutoDetection();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [detectLocationByIP, reverseGeocode]);
 
   const setManualCity = (cityName: string) => {
-    setCity(cityName);
+    const cleaned = cleanCityName(cityName);
+    setCity(cleaned);
     setArea('All Localities');
     setSource('manual');
     if (typeof window !== 'undefined') {
       localStorage.setItem(
         'rankcity_user_location',
         JSON.stringify({
-          city: cityName,
+          city: cleaned,
           area: 'All Localities',
           coords: null,
           source: 'manual',

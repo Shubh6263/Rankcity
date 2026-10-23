@@ -147,11 +147,18 @@ export default function SavedBusinessesPage() {
                       </div>
 
                       <div className="flex items-center gap-2 text-xs text-neutral-500">
-                        <span className="flex items-center gap-1 font-bold text-amber-600">
-                          <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
-                          {biz.rating}
-                        </span>
-                        <span>({biz.reviewCount} reviews)</span>
+                        {biz.rating && Number(biz.rating) > 0 ? (
+                          <span className="flex items-center gap-1 font-bold text-amber-600">
+                            <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                            {Number(biz.rating).toFixed(1)}
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1 font-semibold text-neutral-500 bg-neutral-100 px-1.5 py-0.5 rounded text-[10px]">
+                            <Star className="w-3 h-3 text-neutral-400" />
+                            New
+                          </span>
+                        )}
+                        <span>({biz.reviewCount || 0} reviews)</span>
                         <span>·</span>
                         <span>{biz.locality || biz.city}</span>
                       </div>

@@ -102,11 +102,15 @@ export function MobileLocationDrawer({
               {userArea ? `${userArea} (${userCity})` : 'Exact nearby local discovery'}
             </div>
           </div>
-          {locSource === 'browser_gps' && (
+          {locSource === 'browser_gps' ? (
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold">
-              Active
+              GPS Active
             </span>
-          )}
+          ) : locSource === 'ip' ? (
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold">
+              Auto-detected
+            </span>
+          ) : null}
         </button>
 
         {/* Manual City Options */}

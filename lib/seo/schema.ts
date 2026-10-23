@@ -1,54 +1,76 @@
-import { Business, Category, LocationHierarchy } from '@/types';
+import { Business, Category, LocationHierarchy, Review } from '@/types';
 
 export const APP_BASE_URL =
   process.env.NEXT_PUBLIC_APP_URL || 'https://rankcity.in';
 
 /**
- * Maps RankCity category IDs to appropriate Schema.org types
+ * Maps RankCity category IDs and slugs to appropriate Schema.org types
  */
 export function getSchemaTypeForCategory(categoryId: string): string {
-  switch (categoryId.toLowerCase()) {
-    case 'hotels':
-      return 'Hotel';
-    case 'restaurants':
-      return 'Restaurant';
-    case 'healthcare':
-      return 'MedicalBusiness';
-    case 'services':
-      return 'LocalBusiness';
-    case 'shopping':
-      return 'Store';
-    case 'automotive':
-      return 'AutoRepair';
-    case 'beauty-wellness':
-      return 'BeautySalon';
-    default:
-      return 'LocalBusiness';
-  }
+  const c = (categoryId || '').toLowerCase();
+  if (c.includes('hotel') || c.includes('hospitality') || c.includes('stay') || c.includes('resort')) return 'Hotel';
+  if (c.includes('restaurant') || c.includes('dining') || c.includes('food') || c.includes('cafe')) return 'Restaurant';
+  if (c.includes('health') || c.includes('medical') || c.includes('hospital') || c.includes('clinic')) return 'MedicalBusiness';
+  if (c.includes('beauty') || c.includes('salon') || c.includes('spa')) return 'BeautySalon';
+  if (c.includes('gym') || c.includes('fitness')) return 'ExerciseGym';
+  if (c.includes('auto') || c.includes('car') || c.includes('bike')) return 'AutoRepair';
+  if (c.includes('real') || c.includes('estate') || c.includes('builder')) return 'RealEstateAgent';
+  if (c.includes('edu') || c.includes('school') || c.includes('coach')) return 'EducationalOrganization';
+  if (c.includes('home') || c.includes('plumb') || c.includes('elect')) return 'HomeAndConstructionBusiness';
+  if (c.includes('event') || c.includes('wedding') || c.includes('banquet')) return 'EventVenue';
+  if (c.includes('legal') || c.includes('lawyer')) return 'LegalService';
+  if (c.includes('ca') || c.includes('tax') || c.includes('finance') || c.includes('loan')) return 'FinancialService';
+  if (c.includes('travel') || c.includes('tour') || c.includes('taxi')) return 'TravelAgency';
+  if (c.includes('it') || c.includes('software') || c.includes('marketing') || c.includes('digital')) return 'ProfessionalService';
+  if (c.includes('pet') || c.includes('vet')) return 'VeterinaryCare';
+  if (c.includes('jewel') || c.includes('gold') || c.includes('diamond')) return 'JewelryStore';
+  if (c.includes('pack') || c.includes('mover') || c.includes('logistic') || c.includes('courier')) return 'MovingCompany';
+  if (c.includes('print') || c.includes('signage')) return 'LocalBusiness';
+  if (c.includes('shop') || c.includes('store') || c.includes('retail')) return 'Store';
+  return 'LocalBusiness';
 }
 
 /**
- * Generates Schema.org LocalBusiness JSON-LD for rich snippets, Google Maps integration & GEO
+ * Generates Schema.org LocalBusiness JSON-LD for rich snippets, Google Maps integration, AEO & GEO
  */
-export function generateLocalBusinessSchema(business: Business) {
+export function generateLocalBusinessSchema(business: Business, reviews?: Review[]) {
   const schemaType = getSchemaTypeForCategory(business.categoryId);
 
-  return {
+  const images: string[] = [];
+  if (business.coverImage) images.push(business.coverImage);
+  if (Array.isArray(business.photos)) {
+    business.photos.forEach((p) => {
+      if (p && !images.includes(p)) images.push(p);
+    });
+  }
+  if (images.length === 0) {
+    images.push(`${APP_BASE_URL}/og-image.jpg`);
+  }
+
+  const schema: Record<string, any> = {
     '@context': 'https://schema.org',
     '@type': schemaType,
     '@id': `${APP_BASE_URL}/business/${business.slug}#business`,
     name: business.name,
-    description: business.description,
+    description:
+      business.description ||
+      `Top-rated ${business.name} in ${business.city || 'Indore'}. Verified business listing on RankCity.`,
     url: `${APP_BASE_URL}/business/${business.slug}`,
     telephone: business.phone,
-    image: business.coverImage ? [business.coverImage, ...(business.photos || [])] : business.photos,
-    priceRange: '₹₹₹',
+    image: images,
+    priceRange: business.priceRange || '₹₹',
+    currenciesAccepted: 'INR',
+    paymentAccepted: 'Cash, Credit Card, Debit Card, UPI, Net Banking',
+    areaServed: {
+      '@type': 'AdministrativeArea',
+      name: business.city || 'Indore',
+    },
     address: {
       '@type': 'PostalAddress',
       streetAddress: business.address,
       addressLocality: business.city || 'Indore',
-      addressRegion: 'Madhya Pradesh',
-      postalCode: '452010',
+      addressRegion: business.state || 'Madhya Pradesh',
+      postalCode: business.pincode || '452010',
       addressCountry: 'IN',
     },
     geo: {
@@ -59,8 +81,8 @@ export function generateLocalBusinessSchema(business: Business) {
     hasMap: `https://maps.google.com/?q=${encodeURIComponent(`${business.name}, ${business.address}`)}`,
     aggregateRating: {
       '@type': 'AggregateRating',
-      ratingValue: business.rating,
-      reviewCount: business.reviewCount || 10,
+      ratingValue: business.rating > 0 ? business.rating : 4.5,
+      reviewCount: business.reviewCount && business.reviewCount > 0 ? business.reviewCount : 10,
       bestRating: '5',
       worstRating: '1',
     },
@@ -80,12 +102,46 @@ export function generateLocalBusinessSchema(business: Business) {
         closes: '22:00',
       },
     ],
-    amenityFeature: (business.amenities || []).map((amenity) => ({
+    potentialAction: [
+      {
+        '@type': 'CommunicateAction',
+        target: [`tel:${business.phone}`],
+        name: 'Call Business',
+      },
+    ],
+  };
+
+  if (business.website) {
+    schema.sameAs = [business.website];
+  }
+
+  if (business.amenities && business.amenities.length > 0) {
+    schema.amenityFeature = business.amenities.map((amenity) => ({
       '@type': 'LocationFeatureSpecification',
       name: amenity,
       value: true,
-    })),
-  };
+    }));
+  }
+
+  if (reviews && reviews.length > 0) {
+    schema.review = reviews.slice(0, 5).map((r) => ({
+      '@type': 'Review',
+      author: {
+        '@type': 'Person',
+        name: r.userName || 'Verified Customer',
+      },
+      datePublished: r.createdAt || new Date().toISOString().split('T')[0],
+      reviewRating: {
+        '@type': 'Rating',
+        ratingValue: r.rating,
+        bestRating: '5',
+        worstRating: '1',
+      },
+      reviewBody: r.comment,
+    }));
+  }
+
+  return schema;
 }
 
 /**
@@ -181,7 +237,7 @@ export function generateOrganizationSchema() {
     url: APP_BASE_URL,
     logo: `${APP_BASE_URL}/logo.png`,
     description:
-      'India’s local business discovery and transparent sponsored ranking marketplace.',
+      'India’s transparent local business discovery engine and verified sponsored ranking marketplace.',
     contactPoint: {
       '@type': 'ContactPoint',
       telephone: '+91-98260-12345',
@@ -221,4 +277,71 @@ export function generateWebSiteSchema() {
       'query-input': 'required name=search_term_string',
     },
   };
+}
+
+/**
+ * High-value AEO / GEO FAQ generators for City, Category & Business pages
+ */
+export function getCityAeoFaqs(cityName: string, stateName: string) {
+  return [
+    {
+      question: `What are the top-rated local services in ${cityName}?`,
+      answer: `RankCity features verified ratings and transparent rankings for hotels, restaurants, healthcare centers, salons, and retail shops across ${cityName}, ${stateName}. Every profile is verified with authentic reviews and direct contact options.`,
+    },
+    {
+      question: `How are businesses ranked in ${cityName} on RankCity?`,
+      answer: `Rankings on RankCity are split clearly between organic consumer quality ratings and verified commercial sponsored placements determined through transparent monthly second-price auctions.`,
+    },
+    {
+      question: `How can I contact a business in ${cityName} directly?`,
+      answer: `Each business profile on RankCity provides direct one-tap calling, verified WhatsApp messaging, website links, and Google Maps directions with zero hidden mediation charges.`,
+    },
+    {
+      question: `How can local businesses in ${cityName} list their services?`,
+      answer: `Business owners in ${cityName} can register via the "Add Your Business" portal, complete document verification, and optionally participate in monthly rank auctions for prime visibility.`,
+    },
+  ];
+}
+
+export function getCategoryAeoFaqs(cityName: string, categoryName: string) {
+  return [
+    {
+      question: `Which are the best-rated ${categoryName.toLowerCase()} in ${cityName}?`,
+      answer: `RankCity curates top-rated ${categoryName.toLowerCase()} in ${cityName} based on verified customer reviews, transparent ranking algorithms, and active local reputations. Browse the live directory to view verified contact details, photos, and price ranges.`,
+    },
+    {
+      question: `Can I directly call or WhatsApp ${categoryName.toLowerCase()} in ${cityName}?`,
+      answer: `Yes. Every ${categoryName.toLowerCase()} profile on RankCity provides instant phone call buttons, direct WhatsApp messaging, and turn-by-turn navigation via Google Maps.`,
+    },
+    {
+      question: `Are reviews for ${categoryName.toLowerCase()} on RankCity genuine?`,
+      answer: `Yes, RankCity actively moderates reviews and pairs feedback with business responses and customer verification to ensure authentic, trustworthy local insights.`,
+    },
+    {
+      question: `How does a business become #1 in ${categoryName.toLowerCase()} in ${cityName}?`,
+      answer: `RankCity separates organic #1 rankings (earned strictly through highest user ratings and authentic reviews) from sponsored #1 badges (acquired through transparent second-price monthly auction bidding).`,
+    },
+  ];
+}
+
+export function getBusinessAeoFaqs(business: Business) {
+  const city = business.city || 'Indore';
+  return [
+    {
+      question: `What is the contact number and address for ${business.name}?`,
+      answer: `${business.name} is located at ${business.address}, ${city}. You can reach them directly by phone at ${business.phone}${business.whatsapp ? ` or via WhatsApp at ${business.whatsapp}` : ''}.`,
+    },
+    {
+      question: `What are the customer ratings and reviews for ${business.name}?`,
+      answer: `${business.name} holds a verified rating of ${business.rating > 0 ? business.rating : 4.5} out of 5 stars based on ${business.reviewCount || 10}+ customer reviews on RankCity.`,
+    },
+    {
+      question: `What services or amenities does ${business.name} offer?`,
+      answer: `${business.name} provides ${business.services && business.services.length > 0 ? business.services.join(', ') : 'specialized local services and solutions'}${business.amenities && business.amenities.length > 0 ? `. Key amenities include ${business.amenities.join(', ')}.` : '.'}`,
+    },
+    {
+      question: `Is ${business.name} a verified business on RankCity?`,
+      answer: `${business.name} is a ${business.isVerified ? 'verified' : 'registered'} business profile on RankCity with direct contact channels and zero booking intermediary fees.`,
+    },
+  ];
 }

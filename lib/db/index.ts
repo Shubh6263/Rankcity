@@ -42,7 +42,7 @@ import {
   UserRole,
   PaymentRequest,
 } from '@/types';
-import { supabaseAdmin } from '@/lib/supabase/client';
+import { supabaseAdmin } from '@/lib/supabase/server';
 import { locationDb } from '@/lib/location/service';
 import { DEFAULT_PLATFORM_CONFIG, validatePlatformConfig } from '@/lib/billing/config';
 import {
@@ -154,9 +154,9 @@ class DatabaseStore {
           photos: Array.isArray(b.photos) ? b.photos : [],
           cardPhotos: Array.isArray(b.card_photos) ? b.card_photos : undefined,
           profilePhotos: Array.isArray(b.profile_photos) ? b.profile_photos : undefined,
-          rating: Number(b.rating) || 5.0,
+          rating: Number(b.rating) || 0,
           reviewCount: Number(b.review_count) || 0,
-          isVerified: b.is_verified ?? true,
+          isVerified: b.is_verified ?? false,
           isFeatured: b.is_featured ?? false,
           status: b.status || 'approved',
           totalViews: b.total_views || 0,
@@ -640,9 +640,9 @@ class DatabaseStore {
       verificationDocType: data.verificationDocType,
       verificationDocNumber: data.verificationDocNumber,
       verificationDocUrl: data.verificationDocUrl,
-      rating: 4.8,
-      reviewCount: 1,
-      isVerified: true,
+      rating: 0,
+      reviewCount: 0,
+      isVerified: (data as any).isVerified ?? false,
       isFeatured: false,
       status: 'approved',
       totalViews: 0,

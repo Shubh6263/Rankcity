@@ -12,6 +12,11 @@ export async function GET(req: NextRequest) {
   const city = searchParams.get('city') || undefined;
   const pincode = searchParams.get('pincode') || undefined;
   const search = searchParams.get('search') || searchParams.get('q') || undefined;
+  const rawPage = parseInt(searchParams.get('page') || '1', 10);
+  const rawLimit = parseInt(searchParams.get('limit') || '50', 10);
+  const page = Math.max(1, isNaN(rawPage) ? 1 : rawPage);
+  // Cap max items per page to prevent full database bulk extraction
+  const limit = Math.min(Math.max(1, isNaN(rawLimit) ? 50 : rawLimit), 100);
 
   const businesses = db.getBusinesses({
     ownerId,
@@ -43,8 +48,32 @@ export async function GET(req: NextRequest) {
     };
   });
 
+  // Paginate results
+  const startIndex = (page - 1) * limit;
+  const paged = enriched.slice(startIndex, startIndex + limit);
+
+  // Sanitize internal verification and sensitive contact details for public scrapers
+  const sanitized = paged.map((biz) => {
+    if (ownerId) return biz;
+    const {
+      verificationDocType: _vdt,
+      verificationDocNumber: _vdn,
+      verificationDocUrl: _vdu,
+      rejectionReason: _rr,
+      ownerPhone: _op,
+      ownerEmail: _oe,
+      ...publicSafeBiz
+    } = biz;
+    return publicSafeBiz;
+  });
+
   return NextResponse.json(
-    { businesses: enriched },
+    {
+      businesses: sanitized,
+      total: enriched.length,
+      page,
+      limit,
+    },
     {
       headers: {
         'Cache-Control': 'public, max-age=15, stale-while-revalidate=60',

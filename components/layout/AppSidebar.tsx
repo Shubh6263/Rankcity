@@ -25,7 +25,11 @@ import {
   ExternalLink,
   User,
   Wallet,
+  Siren,
+  LayoutGrid,
+  Rows,
 } from 'lucide-react';
+import { useViewMode } from '@/lib/layout/viewMode';
 import { formatINR } from '@/lib/currency';
 
 interface AppSidebarProps {
@@ -51,6 +55,7 @@ export function AppSidebar({ isOpen, onClose, onOpenLocationDrawer }: AppSidebar
   const pathname = usePathname();
   const { currentUser, wallet } = useAuth();
   const { city: userCity, area: userArea } = useUserLocation();
+  const [viewMode, setViewMode] = useViewMode();
 
   // Close on Escape key press
   useEffect(() => {
@@ -70,6 +75,7 @@ export function AppSidebar({ isOpen, onClose, onOpenLocationDrawer }: AppSidebar
       items: [
         { label: 'Home', href: '/', icon: Home },
         { label: 'Explore Businesses', href: '/explore', icon: Compass },
+        { label: 'Emergency 24x7 Helplines', href: '/emergency', icon: Siren, badge: 'SOS' },
         { label: 'Top Rankings', href: '/categories', icon: TrendingUp, badge: 'Hot' },
         { label: 'All 50+ Categories', href: '/categories', icon: Layers },
         { label: 'Saved Places', href: '/saved', icon: Heart },
@@ -184,6 +190,39 @@ export function AppSidebar({ isOpen, onClose, onOpenLocationDrawer }: AppSidebar
             </div>
             <span className="text-[10px] text-blue-600 font-bold">Change</span>
           </button>
+
+          {/* Card View Layout Switcher (Grid vs Table) */}
+          <div className="mt-2.5 p-2.5 rounded-xl bg-neutral-100/90 border border-neutral-200/80 flex items-center justify-between">
+            <span className="text-[11px] font-bold text-neutral-800">Card Layout:</span>
+            <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-neutral-200/80 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                  viewMode === 'grid'
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'text-neutral-500 hover:text-neutral-900'
+                }`}
+                title="Grid View"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Grid</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                  viewMode === 'list'
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'text-neutral-500 hover:text-neutral-900'
+                }`}
+                title="Table View"
+              >
+                <Rows className="w-3.5 h-3.5" />
+                <span>Table</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Scrollable Navigation Items */}

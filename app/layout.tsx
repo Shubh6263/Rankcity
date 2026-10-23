@@ -64,7 +64,7 @@ export const metadata: Metadata = {
     telephone: false,
   },
   keywords: [
-    'local business search',
+    'local business search india',
     'best hotels in indore',
     'top restaurants in indore',
     'best hospitals in madhya pradesh',
@@ -74,8 +74,15 @@ export const metadata: Metadata = {
     'top rated businesses near me',
     'indore business directory',
     'bhopal hotels and clinics',
+    'mumbai local services directory',
+    'bengaluru verified businesses',
+    'new delhi business search',
     'sponsored ranking marketplace',
     'local services reviews and ratings',
+    'emergency services helpline directory',
+    'transparent second price auction ranking',
+    'best salons and spas in indore',
+    'car repair and mechanics near me',
   ],
   alternates: {
     canonical: '/',
@@ -124,6 +131,7 @@ export const metadata: Metadata = {
 
 import { LocationProvider } from '@/lib/location/context';
 import { PwaRoot } from '@/components/pwa/PwaRoot';
+import { AntiFrameGuard } from '@/components/security/AntiFrameGuard';
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const organizationSchema = generateOrganizationSchema();
@@ -158,6 +166,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ClerkProvider>
           <AuthProvider>
             <LocationProvider>
+              <AntiFrameGuard />
               <PwaRoot>{children}</PwaRoot>
             </LocationProvider>
           </AuthProvider>

@@ -73,6 +73,10 @@ export async function createYoupiCheckoutSession(
     resolvedCheckoutUrl = `${YOUPI_CHECKOUT_URL}${resolvedCheckoutUrl}`;
   }
 
+  if (resolvedCheckoutUrl && resolvedCheckoutUrl.startsWith('http://localhost:7000')) {
+    resolvedCheckoutUrl = resolvedCheckoutUrl.replace('http://localhost:7000', YOUPI_CHECKOUT_URL);
+  }
+
   return {
     paymentId: data.paymentId || data.id,
     orderId: data.orderId,

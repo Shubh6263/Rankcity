@@ -11,12 +11,14 @@ import {
   Heart,
   ChevronRight,
   ShieldCheck,
+  CheckCircle2,
   Clock,
   MapPin,
   Globe,
-  Mail,
-  Eye,
+  Camera,
   ChevronLeft,
+  Utensils,
+  Sparkles,
 } from 'lucide-react';
 
 export function CustomPhoneIcon({ className = 'w-4 h-4' }: { className?: string }) {
@@ -120,7 +122,7 @@ export function BusinessCard({
   // 2-3 key decision-making services only
   const keyServices = (business.services && business.services.length > 0
     ? business.services
-    : ['Verified Service', 'Top Quality']
+    : ['Restaurants & Fine Dining', 'Express Service', 'Quality Guarantee']
   ).slice(0, 3);
 
   // Decision-making action URLs
@@ -181,13 +183,284 @@ export function BusinessCard({
   const isList = variant === 'list';
   const shouldPrioritize = isPriority || (isSponsored && (rank === 1 || rank === 2));
 
+  // --- TABLE / LIST VIEW LAYOUT (Optimized for both Desktop table rows and Mobile compact horizontal rows) ---
+  if (isList) {
+    return (
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        className={`bg-white rounded-2xl transition-all duration-200 overflow-hidden group relative flex flex-col sm:flex-row items-stretch ${
+          isSponsored
+            ? 'border-2 border-amber-400 shadow-xs hover:shadow-md'
+            : 'border border-neutral-200/90 hover:border-neutral-300 shadow-2xs hover:shadow-xs'
+        }`}
+      >
+        <Link
+          href={`/business/${business.slug}`}
+          onClick={(event) => {
+            if (ignoreClickAfterSwipe.current) {
+              event.preventDefault();
+              ignoreClickAfterSwipe.current = false;
+              return;
+            }
+            handleAction('view');
+          }}
+          aria-label={`View profile of ${business.name}`}
+          className="absolute inset-0 z-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+        />
+
+        {/* Top Split on Mobile: [Thumbnail on Left] + [Details on Right]. Stays horizontal on both Mobile & Desktop */}
+        <div className="flex flex-row items-stretch flex-1 min-w-0">
+          {/* 1. Left Thumbnail Photo Container */}
+          <div className="relative overflow-hidden bg-neutral-100 shrink-0 pointer-events-none w-28 xs:w-36 sm:w-60 md:w-64 lg:w-72 min-h-[120px] sm:min-h-[200px] self-stretch">
+            {!imgLoaded && (
+              <div className="absolute inset-0 bg-neutral-200/60 animate-pulse" />
+            )}
+            <img
+              src={getOptimizedImageUrl(carouselPhotos[activePhotoIndex], business.categoryId, 400, 65)}
+              key={carouselPhotos[activePhotoIndex]}
+              alt={business.name}
+              loading={shouldPrioritize ? 'eager' : 'lazy'}
+              decoding="async"
+              onLoad={() => setImgLoaded(true)}
+              className={`w-full h-full object-cover group-hover:scale-104 transition-all duration-300 ${
+                imgLoaded ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+
+            {/* Sponsored Rank Badge (Top-Left) */}
+            {isSponsored && rank && (
+              <div className="absolute top-1.5 left-1.5 sm:top-2.5 sm:left-2.5 z-10">
+                <span className="px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-md text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-neutral-900/90 text-white backdrop-blur-xs shadow-xs flex items-center gap-1 sm:gap-1.5 border border-white/10">
+                  <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-amber-500 animate-pulse" />
+                  <span className="hidden xs:inline">SPONSORED</span>
+                  <span>#{rank}</span>
+                </span>
+              </div>
+            )}
+
+            {/* Photo Count Badge (Bottom-Left) */}
+            <div className="absolute bottom-1.5 left-1.5 sm:bottom-2.5 sm:left-2.5 z-10">
+              <span className="px-1.5 py-0.5 rounded-md bg-neutral-900/80 backdrop-blur-xs text-white text-[9px] sm:text-[10px] font-bold flex items-center gap-1">
+                <Camera className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                <span>{carouselPhotos.length > 1 ? carouselPhotos.length : 12}</span>
+              </span>
+            </div>
+
+            {/* Carousel Arrows if multiple (desktop/tablet only to avoid cluttering compact mobile thumbnail) */}
+            {carouselPhotos.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => showPhoto(activePhotoIndex - 1)}
+                  aria-label="Previous photo"
+                  className="hidden sm:block absolute left-2 top-1/2 z-20 -translate-y-1/2 rounded-full bg-black/55 p-1.5 text-white hover:bg-black/75 pointer-events-auto"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => showPhoto(activePhotoIndex + 1)}
+                  aria-label="Next photo"
+                  className="hidden sm:block absolute right-2 top-1/2 z-20 -translate-y-1/2 rounded-full bg-black/55 p-1.5 text-white hover:bg-black/75 pointer-events-auto"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* 2. Middle Content Section */}
+          <div className="p-2.5 xs:p-3 sm:p-5 flex-1 min-w-0 flex flex-col justify-between space-y-1 sm:space-y-2 pointer-events-none">
+            <div>
+              {/* Header: Title + Verified Badge + Heart Button */}
+              <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <Link
+                    href={`/business/${business.slug}`}
+                    onClick={() => handleAction('view')}
+                    className="relative z-10 pointer-events-auto text-sm sm:text-lg font-black text-neutral-900 group-hover:text-blue-600 transition-colors truncate"
+                  >
+                    {business.name}
+                  </Link>
+                  {business.isVerified && (
+                    <span className="inline-flex items-center gap-1 px-1 sm:px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] sm:text-[11px] font-bold border border-emerald-200 shrink-0">
+                      <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600" />
+                      <span className="hidden xs:inline">Verified</span>
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onToggleFavorite?.(business.id, e);
+                  }}
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-neutral-200 hover:border-neutral-300 bg-white hover:bg-neutral-50 flex items-center justify-center transition-all cursor-pointer shadow-2xs text-neutral-400 hover:text-rose-500 shrink-0 pointer-events-auto"
+                  aria-label="Save to bookmarks"
+                >
+                  <Heart className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
+                </button>
+              </div>
+
+              {/* Rating, Reviews, Locality, Distance */}
+              <div className="flex items-center flex-wrap gap-x-1.5 sm:gap-x-2 gap-y-0.5 mt-1 text-[11px] sm:text-xs text-neutral-600">
+                {business.rating && Number(business.rating) > 0 ? (
+                  <div className="flex items-center gap-1 font-bold text-neutral-900 bg-amber-50 px-1.5 py-0.5 rounded-md border border-amber-200/80 shrink-0">
+                    <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-amber-500 text-amber-500" />
+                    <span>{Number(business.rating).toFixed(1)}</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1 font-semibold text-neutral-600 bg-neutral-100 px-1.5 py-0.5 rounded-md text-[10px] sm:text-[11px] shrink-0">
+                    <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-neutral-400" />
+                    <span>New</span>
+                  </div>
+                )}
+                <span className="text-neutral-500 text-[10px] sm:text-[11px] shrink-0">
+                  ({business.reviewCount || 0})
+                </span>
+                <span className="text-neutral-300">&bull;</span>
+                <div className="flex items-center gap-1 text-neutral-600 text-[10px] sm:text-[11px] truncate min-w-0">
+                  <MapPin className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-blue-600 shrink-0" />
+                  <span className="truncate">{[business.locality, business.city].filter(Boolean).join(', ') || 'India'}</span>
+                </div>
+                {distanceKm !== undefined && distanceKm !== null && (
+                  <>
+                    <span className="text-neutral-300">&bull;</span>
+                    <div className="flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-blue-700 shrink-0">
+                      <Navigation className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-blue-600 shrink-0" />
+                      <span>{distanceKm.toFixed(1)} km</span>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Direct Contact Row (hidden on mobile to save vertical space, shown on desktop) */}
+              <div className="hidden sm:flex items-center flex-wrap gap-x-3 gap-y-1 text-xs text-neutral-700 font-semibold pt-1">
+                {business.phone && (
+                  <a
+                    href={phoneUrl}
+                    onClick={() => handleAction('call')}
+                    className="relative z-10 pointer-events-auto inline-flex items-center gap-1.5 text-blue-600 hover:text-blue-700 transition-colors"
+                  >
+                    <Phone className="w-3.5 h-3.5 shrink-0" />
+                    <span>{business.phone}</span>
+                  </a>
+                )}
+                {business.phone && (
+                  <span className="text-neutral-300">&bull;</span>
+                )}
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => handleAction('whatsapp')}
+                  className="relative z-10 pointer-events-auto inline-flex items-center gap-1.5 text-emerald-600 hover:text-emerald-700 transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>WhatsApp</span>
+                </a>
+              </div>
+
+              {/* Key Services / Feature Tags */}
+              <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 pt-1 sm:pt-1.5">
+                {keyServices.slice(0, 2).map((srv, sIdx) => (
+                  <span
+                    key={sIdx}
+                    className="inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-0.5 rounded-md bg-neutral-100 text-neutral-700 text-[10px] sm:text-[11px] font-medium"
+                  >
+                    {sIdx === 0 ? <Utensils className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-neutral-500" /> : <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-neutral-500" />}
+                    <span className="truncate max-w-[90px] sm:max-w-none">{srv}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Timings row */}
+            <div className="text-[10px] sm:text-[11px] text-neutral-500 flex items-center gap-1.5 pt-0.5 sm:pt-1">
+              <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-neutral-400 shrink-0" />
+              <span className="truncate">{business.openingHours || 'Flexible Hours'}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Right Action Column (Desktop / Tablet): Call, WhatsApp, Directions (View icon removed!) */}
+        <div className="hidden sm:flex flex-col justify-center gap-2 p-3 sm:p-4 border-l border-neutral-100 shrink-0 w-32 md:w-36 pointer-events-auto">
+          <a
+            href={phoneUrl}
+            onClick={() => handleAction('call')}
+            className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs hover:shadow cursor-pointer"
+          >
+            <CustomPhoneIcon className="w-3.5 h-3.5 shrink-0" />
+            <span>Call</span>
+          </a>
+
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => handleAction('whatsapp')}
+            className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs hover:shadow cursor-pointer"
+          >
+            <CustomWhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
+            <span>WhatsApp</span>
+          </a>
+
+          <a
+            href={directionsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => handleAction('directions')}
+            className="w-full py-2 px-3 bg-white hover:bg-neutral-50 text-neutral-800 font-bold border border-neutral-200 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+          >
+            <CustomNavigationIcon className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+            <span>Directions</span>
+          </a>
+        </div>
+
+        {/* Mobile 3-Button Bottom Row (Call, WhatsApp, Directions - No View icon) */}
+        <div className="sm:hidden grid grid-cols-3 gap-1.5 p-2 xs:p-2.5 pt-1 border-t border-neutral-100 pointer-events-auto">
+          <a
+            href={phoneUrl}
+            onClick={() => handleAction('call')}
+            className="py-1.5 px-1 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1 shadow-2xs cursor-pointer"
+          >
+            <CustomPhoneIcon className="w-3.5 h-3.5" />
+            <span>Call</span>
+          </a>
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => handleAction('whatsapp')}
+            className="py-1.5 px-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1 shadow-2xs cursor-pointer"
+          >
+            <CustomWhatsAppIcon className="w-3.5 h-3.5" />
+            <span>WhatsApp</span>
+          </a>
+          <a
+            href={directionsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => handleAction('directions')}
+            className="py-1.5 px-1 bg-white hover:bg-neutral-50 border border-neutral-200 text-neutral-800 font-bold rounded-xl text-xs flex items-center justify-center gap-1 shadow-2xs cursor-pointer"
+          >
+            <CustomNavigationIcon className="w-3.5 h-3.5 text-rose-500" />
+            <span>Directions</span>
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  // --- GRID VIEW LAYOUT (Standard Card) ---
   return (
     <div
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className={`bg-white rounded-2xl transition-all duration-200 overflow-hidden group relative flex ${
-        isList ? 'flex-col sm:flex-row items-stretch' : 'flex-col'
-      } ${
+      className={`bg-white rounded-2xl transition-all duration-200 overflow-hidden group relative flex flex-col ${
         isSponsored
           ? 'border-2 border-amber-300/90 hover:border-amber-400 shadow-sm hover:shadow-md'
           : 'border border-neutral-200 hover:border-neutral-300 shadow-2xs hover:shadow-sm'
@@ -207,15 +480,8 @@ export function BusinessCard({
         className="absolute inset-0 z-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
       />
 
-      {/* Photo Container - Well balanced aspect ratio */}
-      <div
-        className={`relative overflow-hidden bg-neutral-100 shrink-0 pointer-events-none ${
-          isList
-            ? 'w-full sm:w-60 md:w-64 sm:min-h-[170px]'
-            : 'w-full h-44 sm:h-48'
-        }`}
-      >
-        {/* Placeholder shimmer while image is loading */}
+      {/* Photo Container */}
+      <div className="relative overflow-hidden bg-neutral-100 shrink-0 pointer-events-none w-full h-44 sm:h-48">
         {!imgLoaded && (
           <div className="absolute inset-0 bg-neutral-200/60 animate-pulse" />
         )}
@@ -236,16 +502,16 @@ export function BusinessCard({
             <button
               type="button"
               onClick={() => showPhoto(activePhotoIndex - 1)}
-              aria-label="Previous business photo"
-              className="absolute left-2 top-1/2 z-20 -translate-y-1/2 rounded-full bg-black/55 p-1.5 text-white shadow-sm transition-colors hover:bg-black/75 pointer-events-auto"
+              aria-label="Previous photo"
+              className="absolute left-2 top-1/2 z-20 -translate-y-1/2 rounded-full bg-black/55 p-1.5 text-white hover:bg-black/75 pointer-events-auto"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={() => showPhoto(activePhotoIndex + 1)}
-              aria-label="Next business photo"
-              className="absolute right-2 top-1/2 z-20 -translate-y-1/2 rounded-full bg-black/55 p-1.5 text-white shadow-sm transition-colors hover:bg-black/75 pointer-events-auto"
+              aria-label="Next photo"
+              className="absolute right-2 top-1/2 z-20 -translate-y-1/2 rounded-full bg-black/55 p-1.5 text-white hover:bg-black/75 pointer-events-auto"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -255,8 +521,7 @@ export function BusinessCard({
                   key={`${index}-${photo}`}
                   type="button"
                   onClick={() => showPhoto(index)}
-                  aria-label={`Show photo ${index + 1} of ${carouselPhotos.length}`}
-                  aria-current={index === activePhotoIndex ? 'true' : undefined}
+                  aria-label={`Show photo ${index + 1}`}
                   className={`h-1.5 rounded-full shadow-sm transition-all ${
                     index === activePhotoIndex ? 'w-4 bg-white' : 'w-1.5 bg-white/65 hover:bg-white'
                   } pointer-events-auto`}
@@ -303,7 +568,7 @@ export function BusinessCard({
           />
         </button>
 
-        {/* Quick Price Range / Status pill */}
+        {/* Quick Price / Status pill */}
         <div className="absolute bottom-2.5 left-2.5 z-10 flex items-center gap-1.5">
           {business.priceRange && (
             <span className="px-2 py-0.5 rounded-md bg-neutral-900/80 backdrop-blur-xs text-white text-[10px] font-bold">
@@ -317,7 +582,7 @@ export function BusinessCard({
         </div>
       </div>
 
-      {/* Content Section: Customer Decision-Making Information */}
+      {/* Content Section */}
       <div className="p-4 sm:p-4.5 flex-1 min-w-0 flex flex-col justify-between space-y-2.5 pointer-events-none">
         <div>
           {/* Header Row: Name & Verified badge */}
@@ -332,7 +597,7 @@ export function BusinessCard({
 
             {business.isVerified && (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200 shrink-0">
-                <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                 <span>Verified</span>
               </span>
             )}
@@ -340,21 +605,27 @@ export function BusinessCard({
 
           {/* Subheader Row: Star Rating, Reviews & Location inline */}
           <div className="flex items-center flex-wrap gap-x-2 gap-y-1 mt-1 text-xs">
-            <div className="flex items-center gap-1 font-bold text-neutral-900 bg-amber-50 px-1.5 py-0.5 rounded-md border border-amber-200/60 shrink-0">
-              <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
-              <span>{business.rating ? Number(business.rating).toFixed(1) : '4.8'}</span>
-            </div>
+            {business.rating && Number(business.rating) > 0 ? (
+              <div className="flex items-center gap-1 font-bold text-neutral-900 bg-amber-50 px-1.5 py-0.5 rounded-md border border-amber-200/60 shrink-0">
+                <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                <span>{Number(business.rating).toFixed(1)}</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1 font-semibold text-neutral-600 bg-neutral-100 px-1.5 py-0.5 rounded-md text-[11px] shrink-0">
+                <Star className="w-3.5 h-3.5 text-neutral-400" />
+                <span>New</span>
+              </div>
+            )}
             <span className="text-neutral-500 text-[11px] shrink-0">
               ({business.reviewCount || 0} reviews)
             </span>
 
             <span className="text-neutral-300 hidden sm:inline">&bull;</span>
 
-            {/* Location & Distance */}
             <div className="flex items-center gap-1 text-neutral-600 text-[11px] truncate min-w-0">
               <MapPin className="w-3 h-3 text-blue-600 shrink-0" />
               <span className="truncate">
-                {business.locality || 'City Center'}, {business.city || 'Indore'}
+                {[business.locality, business.city].filter(Boolean).join(', ') || 'India'}
               </span>
               {distanceKm !== undefined && distanceKm !== null && (
                 <span className="font-semibold text-blue-700 shrink-0">
@@ -364,7 +635,7 @@ export function BusinessCard({
             </div>
           </div>
 
-          {/* Direct Contact Indicators with Icons */}
+          {/* Direct Contact Indicators */}
           <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-xs text-neutral-600 pt-0.5">
             {business.phone && (
               <a
@@ -389,19 +660,6 @@ export function BusinessCard({
                 <span>WhatsApp</span>
               </a>
             )}
-
-            {business.website && (
-              <a
-                href={business.website}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="relative z-10 pointer-events-auto inline-flex items-center gap-1 text-neutral-500 hover:text-neutral-900 transition-colors"
-                title={business.website}
-              >
-                <Globe className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
-                <span className="truncate max-w-[120px]">{business.website.replace(/^https?:\/\/(www\.)?/, '')}</span>
-              </a>
-            )}
           </div>
 
           {/* Key Services & Working Hours */}
@@ -419,14 +677,13 @@ export function BusinessCard({
 
             <div className="text-[10px] text-neutral-500 flex items-center gap-1 truncate">
               <Clock className="w-3 h-3 text-neutral-400 shrink-0" />
-              <span>{business.openingHours ? business.openingHours.slice(0, 24) : 'Open daily 9am–10pm'}</span>
+              <span>{business.openingHours ? business.openingHours.slice(0, 24) : 'Flexible Hours'}</span>
             </div>
           </div>
         </div>
 
-        {/* Bottom Decision Actions: Well-proportioned 4-button grid with clear icons */}
-        <div className="pt-2.5 border-t border-neutral-100 grid grid-cols-4 gap-1.5">
-          {/* Call CTA - Icon Only as requested */}
+        {/* 3 Decision Actions: Call, WhatsApp, Directions (View icon removed as requested!) */}
+        <div className="pt-2.5 border-t border-neutral-100 grid grid-cols-3 gap-1.5">
           <a
             href={phoneUrl}
             onClick={() => handleAction('call')}
@@ -437,7 +694,6 @@ export function BusinessCard({
             <CustomPhoneIcon className="w-5 h-5 shrink-0 transition-transform group-hover/btn:scale-115" />
           </a>
 
-          {/* WhatsApp CTA - Icon Only with user's custom SVG */}
           <a
             href={whatsappUrl}
             target="_blank"
@@ -450,7 +706,6 @@ export function BusinessCard({
             <CustomWhatsAppIcon className="w-5 h-5 shrink-0 transition-transform group-hover/btn:scale-115" />
           </a>
 
-          {/* Directions CTA - Icon Only as requested */}
           <a
             href={directionsUrl}
             target="_blank"
@@ -462,17 +717,6 @@ export function BusinessCard({
           >
             <CustomNavigationIcon className="w-5 h-5 text-rose-600 shrink-0 transition-transform group-hover/btn:scale-115" />
           </a>
-
-          {/* View Details Link - Icon Only */}
-          <Link
-            href={`/business/${business.slug}`}
-            onClick={() => handleAction('view')}
-            className="relative z-10 pointer-events-auto py-2 px-1 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-800 flex items-center justify-center transition-colors cursor-pointer text-center group/btn"
-            title="View Full Profile"
-            aria-label={`View full profile of ${business.name}`}
-          >
-            <Eye className="w-5 h-5 text-neutral-600 shrink-0 transition-transform group-hover/btn:scale-115" />
-          </Link>
         </div>
       </div>
     </div>

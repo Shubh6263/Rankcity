@@ -175,7 +175,7 @@ export default function PublisherBidsPage() {
               Indore &bull; Hotels &bull; Vijay Nagar
             </h2>
             <p className="text-xs text-neutral-500 mt-0.5">
-              Hotel The Grand Imperial &bull; 30-Day Monthly Bidding Cycle
+              My Business Placement &bull; 30-Day Monthly Bidding Cycle
             </p>
           </div>
 
@@ -278,7 +278,7 @@ export default function PublisherBidsPage() {
                       })}
                     </td>
                     <td className="py-3.5 px-6 font-semibold text-neutral-900">
-                      {b.websiteTitle || 'Hotel The Grand Imperial'}
+                      {b.websiteTitle || 'Business Listing'}
                     </td>
                     <td className="py-3.5 px-6 text-right font-mono font-bold text-neutral-900 tabular-nums">
                       {formatINR(b.maxBidPaise)}

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth/context';
 import { MobileLocationDrawer } from '@/components/layout/MobileLocationDrawer';
+import { SearchModal } from '@/components/layout/SearchModal';
 import { AppSidebar } from '@/components/layout/AppSidebar';
 import { NotificationDrawer } from '@/components/layout/NotificationDrawer';
 import {
@@ -52,6 +53,7 @@ import {
   BarChart3,
   Briefcase,
   Store,
+  Siren,
 } from 'lucide-react';
 
 interface MegaItem {
@@ -79,6 +81,36 @@ export function Navbar() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(2);
+  const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
+  const [showSearchIcon, setShowSearchIcon] = useState(false);
+
+  // Dynamic Search Icon Visibility: Always visible on other pages; on Home page, visible when hero search scrolls behind header
+  useEffect(() => {
+    if (pathname !== '/') {
+      setShowSearchIcon(true);
+      return;
+    }
+
+    const checkHeroSearchScroll = () => {
+      const heroForm = document.getElementById('hero-search-form');
+      if (heroForm) {
+        const rect = heroForm.getBoundingClientRect();
+        // If bottom of hero search form is past the header (header is 64px tall)
+        setShowSearchIcon(rect.bottom <= 64);
+      } else {
+        setShowSearchIcon(window.scrollY > 260);
+      }
+    };
+
+    checkHeroSearchScroll();
+    window.addEventListener('scroll', checkHeroSearchScroll, { passive: true });
+    window.addEventListener('resize', checkHeroSearchScroll, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', checkHeroSearchScroll);
+      window.removeEventListener('resize', checkHeroSearchScroll);
+    };
+  }, [pathname]);
 
   const navRef = useRef<HTMLDivElement>(null);
 
@@ -250,6 +282,7 @@ export function Navbar() {
   const mobileBottomNav = [
     { label: 'Home', href: '/', icon: HomeIcon, isActive: pathname === '/' },
     { label: 'Explore', href: '/explore', icon: Compass, isActive: pathname.startsWith('/explore') || pathname.includes('/hotels') },
+    { label: 'Emergency', href: '/emergency', icon: Siren, isActive: pathname === '/emergency', isEmergency: true },
     { label: 'Saved', href: '/saved', icon: Heart, isActive: pathname === '/saved' },
     { label: 'Account', href: '/account', icon: User, isActive: pathname === '/account' || pathname === '/profile' },
   ];
@@ -522,6 +555,22 @@ export function Navbar() {
                   </div>
                 )}
               </div>
+              {/* 5. Emergency Directory Link */}
+              <Link
+                href="/emergency"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-all font-semibold ${
+                  pathname === '/emergency'
+                    ? 'text-red-700 bg-red-100'
+                    : 'text-red-600 hover:text-red-700 bg-red-50/70 hover:bg-red-100/70 border border-red-200/60 shadow-2xs'
+                }`}
+                title="24x7 City Emergency Directory & Helplines"
+              >
+                <span className="flex h-2 w-2 relative shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600" />
+                </span>
+                <span>Emergency</span>
+              </Link>
             </nav>
           </div>
 
@@ -540,12 +589,16 @@ export function Navbar() {
                 }}
                 className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-neutral-700 bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 rounded-full transition-all cursor-pointer shadow-2xs"
               >
-                {locSource === 'browser_gps' ? (
+                {isLocLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 text-blue-600 animate-spin shrink-0" />
+                ) : locSource === 'browser_gps' ? (
                   <Navigation2 className="w-3.5 h-3.5 text-emerald-600 fill-emerald-600 shrink-0 animate-pulse" />
+                ) : locSource === 'ip' ? (
+                  <Navigation2 className="w-3.5 h-3.5 text-blue-600 fill-blue-600 shrink-0" />
                 ) : (
                   <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                 )}
-                <span className="max-w-[70px] sm:max-w-[110px] truncate">{userCity}</span>
+                <span className="max-w-[70px] sm:max-w-[110px] truncate font-semibold text-neutral-900">{userCity || (isLocLoading ? 'Locating...' : 'Indore')}</span>
                 <ChevronDown
                   className={`w-3 h-3 text-neutral-400 transition-transform ${
                     activeMenu === 'citySelect' ? 'rotate-180' : ''
@@ -606,6 +659,19 @@ export function Navbar() {
                 </div>
               )}
             </div>
+
+            {/* Global Header Search Button */}
+            {showSearchIcon && (
+              <button
+                type="button"
+                onClick={() => setIsSearchModalOpen(true)}
+                aria-label="Search RankCity"
+                title="Search businesses, services & places"
+                className="p-2 text-neutral-600 hover:text-blue-600 rounded-full hover:bg-neutral-100 transition-all cursor-pointer shrink-0 animate-in fade-in zoom-in-90 duration-200"
+              >
+                <Search className="w-4.5 h-4.5" />
+              </button>
+            )}
 
             {/* 2. For Business / Dashboard Quick Outline Button (Only when signed-in) */}
             <Show when="signed-in">
@@ -697,7 +763,13 @@ export function Navbar() {
               key={idx}
               href={item.href}
               className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-xl text-center touch-manipulation select-none active:scale-95 transition-all ${
-                item.isActive ? 'text-blue-600 font-bold' : 'text-neutral-500 hover:text-neutral-900 font-medium'
+                item.isActive
+                  ? (item as any).isEmergency
+                    ? 'text-red-600 font-bold'
+                    : 'text-blue-600 font-bold'
+                  : (item as any).isEmergency
+                  ? 'text-red-500 hover:text-red-700 font-semibold'
+                  : 'text-neutral-500 hover:text-neutral-900 font-medium'
               }`}
             >
               <Icon className="w-5 h-5 mb-0.5 shrink-0" />
@@ -712,6 +784,12 @@ export function Navbar() {
         isOpen={isLocationDrawerOpen}
         onClose={() => setIsLocationDrawerOpen(false)}
         onSelectCity={handleCitySelect}
+      />
+
+      {/* Global Quick Search Modal */}
+      <SearchModal
+        isOpen={isSearchModalOpen}
+        onClose={() => setIsSearchModalOpen(false)}
       />
     </>
   );
