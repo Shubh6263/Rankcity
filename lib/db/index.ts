@@ -122,7 +122,7 @@ class DatabaseStore {
       ]);
 
       if (bizResult.status === 'fulfilled' && !bizResult.value.error && bizResult.value.data && bizResult.value.data.length > 0) {
-        this.businesses = bizResult.value.data.map((b: any) => ({
+        const remoteBusinesses = bizResult.value.data.map((b: any) => ({
           id: b.id,
           ownerId: b.owner_id,
           name: b.name,
@@ -168,10 +168,17 @@ class DatabaseStore {
           title: b.name,
           url: b.website || '',
         }));
+
+        const existingMap = new Map(this.businesses.map((b) => [b.id, b]));
+        for (const remoteBiz of remoteBusinesses) {
+          const old = existingMap.get(remoteBiz.id);
+          existingMap.set(remoteBiz.id, old ? { ...old, ...remoteBiz } : remoteBiz);
+        }
+        this.businesses = Array.from(existingMap.values());
       }
 
       if (campResult.status === 'fulfilled' && !campResult.value.error && campResult.value.data && campResult.value.data.length > 0) {
-        this.campaigns = campResult.value.data.map((c: any) => ({
+        const remoteCampaigns = campResult.value.data.map((c: any) => ({
           id: c.id,
           businessId: c.business_id,
           websiteId: c.business_id,
@@ -192,6 +199,13 @@ class DatabaseStore {
           createdAt: c.created_at,
           updatedAt: c.updated_at,
         }));
+
+        const campMap = new Map(this.campaigns.map((c) => [c.id, c]));
+        for (const remoteCamp of remoteCampaigns) {
+          const old = campMap.get(remoteCamp.id);
+          campMap.set(remoteCamp.id, old ? { ...old, ...remoteCamp } : remoteCamp);
+        }
+        this.campaigns = Array.from(campMap.values());
       }
 
       if (catResult.status === 'fulfilled' && !catResult.value.error && catResult.value.data && catResult.value.data.length > 0) {
@@ -657,42 +671,57 @@ class DatabaseStore {
 
     this.businesses.unshift(newBusiness);
 
-    // Asynchronously persist to Supabase
-    supabaseAdmin.from('businesses').insert({
-      id: newBusiness.id,
-      owner_id: newBusiness.ownerId,
-      name: newBusiness.name,
-      slug: newBusiness.slug,
-      description: newBusiness.description,
-      category_id: newBusiness.categoryId,
-      location_id: newBusiness.locationId,
-      state_id: newBusiness.stateId,
-      district_id: newBusiness.districtId,
-      city_id: newBusiness.cityId,
-      address: newBusiness.address,
-      locality: newBusiness.locality,
-      city: newBusiness.city,
-      state: newBusiness.state,
-      country: newBusiness.country,
-      pincode: newBusiness.pincode,
-      latitude: newBusiness.latitude,
-      longitude: newBusiness.longitude,
-      phone: newBusiness.phone,
-      whatsapp: newBusiness.whatsapp,
-      email: newBusiness.email,
-      website: newBusiness.website,
-      opening_hours: newBusiness.openingHours,
-      price_range: newBusiness.priceRange,
-      services: newBusiness.services,
-      amenities: newBusiness.amenities,
-      rating: newBusiness.rating,
-      review_count: newBusiness.reviewCount,
-      is_verified: newBusiness.isVerified,
-      is_featured: newBusiness.isFeatured,
-      status: newBusiness.status,
-    }).then(({ error }: any) => {
-      if (error) console.error('Supabase business insert error:', error);
-    });
+    // Asynchronously persist to Supabase with FK guarantee
+    const insertBusinessToSupabase = () => {
+      supabaseAdmin.from('businesses').upsert({
+        id: newBusiness.id,
+        owner_id: newBusiness.ownerId,
+        name: newBusiness.name,
+        slug: newBusiness.slug,
+        description: newBusiness.description,
+        category_id: newBusiness.categoryId,
+        location_id: newBusiness.locationId,
+        state_id: newBusiness.stateId,
+        district_id: newBusiness.districtId,
+        city_id: newBusiness.cityId,
+        address: newBusiness.address,
+        locality: newBusiness.locality,
+        city: newBusiness.city,
+        state: newBusiness.state,
+        country: newBusiness.country,
+        pincode: newBusiness.pincode,
+        latitude: newBusiness.latitude,
+        longitude: newBusiness.longitude,
+        phone: newBusiness.phone,
+        whatsapp: newBusiness.whatsapp,
+        email: newBusiness.email,
+        website: newBusiness.website,
+        opening_hours: newBusiness.openingHours,
+        price_range: newBusiness.priceRange,
+        services: newBusiness.services,
+        amenities: newBusiness.amenities,
+        rating: newBusiness.rating,
+        review_count: newBusiness.reviewCount,
+        is_verified: newBusiness.isVerified,
+        is_featured: newBusiness.isFeatured,
+        status: newBusiness.status,
+      }, { onConflict: 'id' }).then(({ error }: any) => {
+        if (error) console.error('Supabase business upsert error:', error);
+      });
+    };
+
+    if (newBusiness.ownerId) {
+      supabaseAdmin.from('profiles').upsert({
+        id: newBusiness.ownerId,
+        name: newBusiness.ownerName || 'Business Owner',
+        email: newBusiness.email || newBusiness.ownerEmail || '',
+        role: 'BUSINESS_OWNER',
+      }, { onConflict: 'id' }).then(() => {
+        insertBusinessToSupabase();
+      });
+    } else {
+      insertBusinessToSupabase();
+    }
 
     return { success: true, business: newBusiness };
   }

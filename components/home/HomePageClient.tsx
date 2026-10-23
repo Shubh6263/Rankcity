@@ -95,9 +95,15 @@ export function HomePageClient() {
           const bizs = bData.businesses || [];
           setCategories(cats);
           setLocations(locs);
-          setBusinesses(bizs);
-          setCachedBusinesses(bizs);
-          setCachedCategories(cats, locs);
+          if (bizs.length > 0) {
+            setBusinesses(bizs);
+            setCachedBusinesses(bizs);
+          } else {
+            setBusinesses((prev) => (prev.length > 0 ? prev : bizs));
+          }
+          if (cats.length > 0) {
+            setCachedCategories(cats, locs);
+          }
         }
       } catch (e) {
         console.error(e);
