@@ -9,18 +9,37 @@ let memLocations: LocationHierarchy[] | null = null;
 let lastFetchTime = 0;
 const CACHE_TTL_MS = 60 * 1000; // 1 minute fresh TTL, with stale-while-revalidate
 
+const BIZ_CACHE_KEY = 'rankcity_cache_businesses_v2';
+const DUMMY_IDS = new Set([
+  'biz_hotel_grand_palace',
+  'biz_hotel_crown_palace',
+  'biz_hotel_lake_view',
+  'biz_hotel_royal_stay',
+  'biz_hotel_royal',
+  'biz_spice_nation',
+  'biz_lifecare_hospital',
+  'biz_sharma_physio',
+  'biz_artisan_roast',
+  'biz_the_chai_bar',
+  'biz_sarafa_swad',
+  'biz_iron_temple',
+]);
+
 export function getCachedBusinesses(): Business[] | null {
   if (memBusinesses && memBusinesses.length > 0) {
-    return memBusinesses;
+    return memBusinesses.filter((b) => !DUMMY_IDS.has(b.id));
   }
   if (typeof window !== 'undefined') {
     try {
-      const raw = localStorage.getItem('rankcity_cache_businesses');
+      // Clear legacy cache containing dummy businesses
+      localStorage.removeItem('rankcity_cache_businesses');
+      const raw = localStorage.getItem(BIZ_CACHE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          memBusinesses = parsed;
-          return parsed;
+        if (Array.isArray(parsed)) {
+          const clean = parsed.filter((b: Business) => b && !DUMMY_IDS.has(b.id));
+          memBusinesses = clean;
+          return clean;
         }
       }
     } catch {
@@ -31,10 +50,11 @@ export function getCachedBusinesses(): Business[] | null {
 }
 
 export function setCachedBusinesses(data: Business[]) {
-  memBusinesses = data;
+  const clean = Array.isArray(data) ? data.filter((b) => b && !DUMMY_IDS.has(b.id)) : [];
+  memBusinesses = clean;
   if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem('rankcity_cache_businesses', JSON.stringify(data));
+      localStorage.setItem(BIZ_CACHE_KEY, JSON.stringify(clean));
     } catch {
       // ignore
     }

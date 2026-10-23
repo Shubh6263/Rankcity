@@ -95,12 +95,8 @@ export function HomePageClient() {
           const bizs = bData.businesses || [];
           setCategories(cats);
           setLocations(locs);
-          if (bizs.length > 0) {
-            setBusinesses(bizs);
-            setCachedBusinesses(bizs);
-          } else {
-            setBusinesses((prev) => (prev.length > 0 ? prev : bizs));
-          }
+          setBusinesses(bizs);
+          setCachedBusinesses(bizs);
           if (cats.length > 0) {
             setCachedCategories(cats, locs);
           }

@@ -320,98 +320,118 @@ export default async function LocationPage({ params }: LocationPageProps) {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {(cityBusinesses.length > 0 ? cityBusinesses : allBusinesses.slice(0, 6)).map((biz, idx) => (
-                <div
-                  key={biz.id}
-                  className="bg-white border border-neutral-200 rounded-2xl overflow-hidden hover:shadow-lg transition-all flex flex-col justify-between"
-                >
-                  <div>
-                    {/* Image & Rank Badge */}
-                    <div className="relative h-44 w-full bg-neutral-200 overflow-hidden">
-                      {biz.coverImage ? (
-                        <img
-                          src={biz.coverImage}
-                          alt={`${biz.name} in ${cityName}`}
-                          className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-neutral-100 text-neutral-400">
-                          <Building2 className="w-10 h-10" />
-                        </div>
-                      )}
-                      <div className="absolute top-3 left-3 bg-neutral-900/90 backdrop-blur-xs text-white text-[11px] font-black px-2.5 py-1 rounded-lg">
-                        #{idx + 1} Ranked
-                      </div>
-                      {biz.isVerified && (
-                        <div className="absolute top-3 right-3 bg-emerald-500/90 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-lg flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3" />
-                          Verified
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Content */}
-                    <div className="p-4 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">
-                          {biz.locality || cityName}
-                        </span>
-                        <div className="flex items-center gap-1 text-xs font-bold text-neutral-800">
-                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                          <span>{biz.rating}</span>
-                          <span className="text-neutral-400 font-normal">({biz.reviewCount})</span>
-                        </div>
-                      </div>
-
-                      <h3 className="font-bold text-neutral-900 text-base leading-snug line-clamp-1">
-                        <Link href={`/business/${biz.slug}`} className="hover:text-blue-600">
-                          {biz.name}
-                        </Link>
-                      </h3>
-
-                      <p className="text-xs text-neutral-500 line-clamp-2 leading-relaxed">
-                        {biz.description}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="p-4 pt-0 border-t border-neutral-100 mt-2 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      {biz.phone && (
-                        <a
-                          href={`tel:${biz.phone}`}
-                          className="p-2 text-neutral-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg border border-neutral-200 transition-colors"
-                          title="Call"
-                        >
-                          <Phone className="w-3.5 h-3.5" />
-                        </a>
-                      )}
-                      {biz.whatsapp && (
-                        <a
-                          href={`https://wa.me/${biz.whatsapp.replace(/[^0-9]/g, '')}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-2 text-neutral-600 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg border border-neutral-200 transition-colors"
-                          title="WhatsApp"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                        </a>
-                      )}
-                    </div>
-
-                    <Link
-                      href={`/business/${biz.slug}`}
-                      className="px-3.5 py-1.5 bg-neutral-900 hover:bg-blue-600 text-white text-xs font-bold rounded-xl transition-colors shadow-xs"
-                    >
-                      View Details
-                    </Link>
-                  </div>
+            {cityBusinesses.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-neutral-200/80 p-8 sm:p-12 text-center space-y-3.5 shadow-xs">
+                <span className="text-3xl">🏢</span>
+                <h3 className="text-base sm:text-lg font-bold text-neutral-900">
+                  Be the First Business Listed in {cityName}!
+                </h3>
+                <p className="text-xs sm:text-sm text-neutral-500 max-w-md mx-auto leading-relaxed">
+                  No verified businesses are listed in {cityName} yet. Add your business today to get verified, capture top search ranks, and connect with local customers.
+                </p>
+                <div className="pt-2">
+                  <Link
+                    href="/add-business"
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-sm"
+                  >
+                    <span>List Your Business (Free)</span>
+                  </Link>
                 </div>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {cityBusinesses.map((biz, idx) => (
+                  <div
+                    key={biz.id}
+                    className="bg-white border border-neutral-200 rounded-2xl overflow-hidden hover:shadow-lg transition-all flex flex-col justify-between"
+                  >
+                    <div>
+                      {/* Image & Rank Badge */}
+                      <div className="relative h-44 w-full bg-neutral-200 overflow-hidden">
+                        {biz.coverImage ? (
+                          <img
+                            src={biz.coverImage}
+                            alt={`${biz.name} in ${cityName}`}
+                            className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center bg-neutral-100 text-neutral-400">
+                            <Building2 className="w-10 h-10" />
+                          </div>
+                        )}
+                        <div className="absolute top-3 left-3 bg-neutral-900/90 backdrop-blur-xs text-white text-[11px] font-black px-2.5 py-1 rounded-lg">
+                          #{idx + 1} Ranked
+                        </div>
+                        {biz.isVerified && (
+                          <div className="absolute top-3 right-3 bg-emerald-500/90 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-lg flex items-center gap-1">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Verified
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Content */}
+                      <div className="p-4 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">
+                            {biz.locality || cityName}
+                          </span>
+                          <div className="flex items-center gap-1 text-xs font-bold text-neutral-800">
+                            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                            <span>{biz.rating}</span>
+                            <span className="text-neutral-400 font-normal">({biz.reviewCount})</span>
+                          </div>
+                        </div>
+
+                        <h3 className="font-bold text-neutral-900 text-base leading-snug line-clamp-1">
+                          <Link href={`/business/${biz.slug}`} className="hover:text-blue-600">
+                            {biz.name}
+                          </Link>
+                        </h3>
+
+                        <p className="text-xs text-neutral-500 line-clamp-2 leading-relaxed">
+                          {biz.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="p-4 pt-0 border-t border-neutral-100 mt-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        {biz.phone && (
+                          <a
+                            href={`tel:${biz.phone}`}
+                            className="p-2 text-neutral-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg border border-neutral-200 transition-colors"
+                            title="Call"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                        {biz.whatsapp && (
+                          <a
+                            href={`https://wa.me/${biz.whatsapp.replace(/[^0-9]/g, '')}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-2 text-neutral-600 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg border border-neutral-200 transition-colors"
+                            title="WhatsApp"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </div>
+
+                      <Link
+                        href={`/business/${biz.slug}`}
+                        className="px-3.5 py-1.5 bg-neutral-900 hover:bg-blue-600 text-white text-xs font-bold rounded-xl transition-colors shadow-xs"
+                      >
+                        View Details
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </section>
 

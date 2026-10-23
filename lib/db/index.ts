@@ -121,8 +121,8 @@ class DatabaseStore {
         supabaseAdmin.from('locations').select('*'),
       ]);
 
-      if (bizResult.status === 'fulfilled' && !bizResult.value.error && bizResult.value.data && bizResult.value.data.length > 0) {
-        const remoteBusinesses = bizResult.value.data.map((b: any) => ({
+      if (bizResult.status === 'fulfilled' && !bizResult.value.error && Array.isArray(bizResult.value.data)) {
+        this.businesses = bizResult.value.data.map((b: any) => ({
           id: b.id,
           ownerId: b.owner_id,
           name: b.name,
@@ -168,17 +168,10 @@ class DatabaseStore {
           title: b.name,
           url: b.website || '',
         }));
-
-        const existingMap = new Map(this.businesses.map((b) => [b.id, b]));
-        for (const remoteBiz of remoteBusinesses) {
-          const old = existingMap.get(remoteBiz.id);
-          existingMap.set(remoteBiz.id, old ? { ...old, ...remoteBiz } : remoteBiz);
-        }
-        this.businesses = Array.from(existingMap.values());
       }
 
-      if (campResult.status === 'fulfilled' && !campResult.value.error && campResult.value.data && campResult.value.data.length > 0) {
-        const remoteCampaigns = campResult.value.data.map((c: any) => ({
+      if (campResult.status === 'fulfilled' && !campResult.value.error && Array.isArray(campResult.value.data)) {
+        this.campaigns = campResult.value.data.map((c: any) => ({
           id: c.id,
           businessId: c.business_id,
           websiteId: c.business_id,
@@ -199,13 +192,6 @@ class DatabaseStore {
           createdAt: c.created_at,
           updatedAt: c.updated_at,
         }));
-
-        const campMap = new Map(this.campaigns.map((c) => [c.id, c]));
-        for (const remoteCamp of remoteCampaigns) {
-          const old = campMap.get(remoteCamp.id);
-          campMap.set(remoteCamp.id, old ? { ...old, ...remoteCamp } : remoteCamp);
-        }
-        this.campaigns = Array.from(campMap.values());
       }
 
       if (catResult.status === 'fulfilled' && !catResult.value.error && catResult.value.data && catResult.value.data.length > 0) {
