@@ -7,6 +7,7 @@ export const revalidate = 0;
 
 export async function POST(req: NextRequest) {
   try {
+    await db.ensureSynced();
     const rawBody = await req.text();
     const signature =
       req.headers.get('x-gateway-signature') ||

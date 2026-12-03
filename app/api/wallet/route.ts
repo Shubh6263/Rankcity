@@ -1,19 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { requireAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/server-auth';
+import { verifyAdminRequest } from '@/lib/auth/admin-check';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const userId = searchParams.get('userId');
+  const requestedUserId = searchParams.get('userId');
 
-  if (!userId) {
-    return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
+  const session = await requireAuthenticatedUser(req, requestedUserId);
+  if (!session.authorized || !session.userId) {
+    return unauthorizedResponse(session);
   }
 
-  const wallet = db.getWallet(userId);
-  const transactions = db.getTransactions(userId);
+  const targetUserId = session.isAdmin && requestedUserId ? requestedUserId : session.userId;
+  const wallet = db.getWallet(targetUserId);
+  const transactions = db.getTransactions(targetUserId);
 
   return NextResponse.json(
     {
@@ -31,10 +35,20 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    // Direct unverified wallet top-ups are strictly restricted to Admins.
+    // Publishers must recharge through YouPI (/api/payments/youpi/create-session) or UPI UTR verification.
+    const adminAuth = await verifyAdminRequest(req);
+    if (!adminAuth.authorized) {
+      return NextResponse.json(
+        { error: 'Direct wallet credits require verified UPI/YouPI payment confirmation or admin authorization.' },
+        { status: adminAuth.status || 403 }
+      );
+    }
+
     const body = await req.json();
     const { userId, amountPaise, paymentMethod, upiId } = body;
 
-    if (!userId || !amountPaise || amountPaise < 5000) {
+    if (!userId || !amountPaise || Number(amountPaise) < 5000) {
       return NextResponse.json({ error: 'Minimum deposit amount is ₹50 (5000 paise)' }, { status: 400 });
     }
 

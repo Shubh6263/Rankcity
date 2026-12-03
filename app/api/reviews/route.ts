@@ -1,8 +1,10 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
 import { db } from '@/lib/db';
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
+    await db.ensureSynced();
     const { searchParams } = new URL(request.url);
     const businessId = searchParams.get('businessId') || undefined;
     const status = searchParams.get('status') || undefined;
@@ -13,8 +15,16 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    await db.ensureSynced();
+    let authUserId: string | null = null;
+    try {
+      authUserId = (await auth()).userId || null;
+    } catch {
+      authUserId = null;
+    }
+
     const body = await request.json();
     const { businessId, userId, userName, rating, comment, photos } = body;
 
@@ -24,7 +34,7 @@ export async function POST(request: Request) {
 
     const result = db.createReview({
       businessId,
-      userId: userId || 'user_guest',
+      userId: authUserId || userId || 'user_guest',
       userName: userName || 'Local Consumer',
       rating: Number(rating),
       comment: String(comment).trim(),

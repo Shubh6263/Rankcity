@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
 import { db } from '@/lib/db';
 import { locationDb } from '@/lib/location/service';
+import { requireAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/server-auth';
 
 export async function GET(req: NextRequest) {
+  await db.ensureSynced();
   const { searchParams } = new URL(req.url);
   const ownerId = searchParams.get('ownerId') || searchParams.get('publisherId') || undefined;
   const locationId = searchParams.get('locationId') || undefined;
@@ -15,8 +18,17 @@ export async function GET(req: NextRequest) {
   const rawPage = parseInt(searchParams.get('page') || '1', 10);
   const rawLimit = parseInt(searchParams.get('limit') || '50', 10);
   const page = Math.max(1, isNaN(rawPage) ? 1 : rawPage);
-  // Cap max items per page to prevent full database bulk extraction
   const limit = Math.min(Math.max(1, isNaN(rawLimit) ? 50 : rawLimit), 100);
+
+  let authUserId: string | null = null;
+  try {
+    authUserId = (await auth()).userId || null;
+  } catch {
+    authUserId = null;
+  }
+  const authUser = authUserId ? db.getUser(authUserId) : undefined;
+  const isAdmin = authUser?.role === 'ADMIN' || authUser?.role === 'SUPER_ADMIN';
+  const canViewPrivateFields = Boolean(authUserId && ((ownerId && authUserId === ownerId) || isAdmin));
 
   const businesses = db.getBusinesses({
     ownerId,
@@ -33,7 +45,7 @@ export async function GET(req: NextRequest) {
     const category = db.getCategoryById(biz.categoryId);
     const location = db.getLocationById(biz.locationId || biz.cityId || '');
     const activeCampaign = db.campaigns.find(
-      (c) => (c.businessId === biz.id || c.websiteId === biz.id) && c.status === 'active'
+      (c) => (c.businessId === biz.id || c.websiteId === biz.id) && (c.status === 'active' || c.status === 'ACTIVE')
     );
 
     return {
@@ -48,13 +60,11 @@ export async function GET(req: NextRequest) {
     };
   });
 
-  // Paginate results
   const startIndex = (page - 1) * limit;
   const paged = enriched.slice(startIndex, startIndex + limit);
 
-  // Sanitize internal verification and sensitive contact details for public scrapers
   const sanitized = paged.map((biz) => {
-    if (ownerId) return biz;
+    if (canViewPrivateFields) return biz;
     const {
       verificationDocType: _vdt,
       verificationDocNumber: _vdn,
@@ -84,7 +94,15 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    await db.ensureSynced();
     const body = await req.json();
+
+    let authUserId: string | null = null;
+    try {
+      authUserId = (await auth()).userId || null;
+    } catch {
+      authUserId = null;
+    }
 
     // Hierarchy Consistency Validation
     if (body.stateId || body.districtId || body.cityId || body.villageId) {
@@ -98,8 +116,9 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: hierarchyCheck.error }, { status: 400 });
       }
     }
+
     const result = db.createBusiness({
-      ownerId: body.ownerId || body.publisherId,
+      ownerId: authUserId || body.ownerId || body.publisherId,
       name: body.name || body.title,
       description: body.description,
       fullDescription: body.fullDescription,
@@ -161,6 +180,11 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
+    const session = await requireAuthenticatedUser(req);
+    if (!session.authorized || !session.userId) {
+      return unauthorizedResponse(session);
+    }
+
     const body = await req.json();
     const id = body.id || body.businessId;
 
@@ -168,7 +192,16 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Business ID is required for updating.' }, { status: 400 });
     }
 
-    const updated = db.updateBusiness(id, body);
+    const existing = db.getBusinessById(id);
+    if (!existing) {
+      return NextResponse.json({ error: 'Business listing not found.' }, { status: 404 });
+    }
+    if (existing.ownerId !== session.userId && !session.isAdmin) {
+      return NextResponse.json({ error: 'Forbidden: You do not own this business listing.' }, { status: 403 });
+    }
+
+    const { status: _s, isVerified: _iv, isFeatured: _if, ownerId: _oi, ...safeUpdates } = body;
+    const updated = db.updateBusiness(id, session.isAdmin ? body : safeUpdates);
     if (!updated) {
       return NextResponse.json({ error: 'Business listing not found.' }, { status: 404 });
     }

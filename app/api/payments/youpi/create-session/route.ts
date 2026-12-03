@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { persistPaymentRequest } from '@/lib/db/supabaseSync';
 import { createYoupiCheckoutSession } from '@/lib/youpi';
+import { requireAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -10,17 +12,25 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { userId, amountPaise, customerPhone, customerName } = body;
 
-    if (!userId || !amountPaise || Number(amountPaise) <= 0) {
+    const session = await requireAuthenticatedUser(req, userId);
+    if (!session.authorized || !session.userId) {
+      return unauthorizedResponse(session);
+    }
+
+    const numericAmount = Number(amountPaise);
+    if (!Number.isFinite(numericAmount) || numericAmount < 5000) {
       return NextResponse.json(
-        { error: 'Valid userId and amountPaise are required.' },
+        { error: 'Minimum wallet recharge amount is ₹50 (5000 paise).' },
         { status: 400 }
       );
     }
 
+    const effectiveUserId = session.isAdmin && userId ? userId : session.userId;
+
     // 1. Create internal PaymentRequest record in db
     const payResult = db.createPaymentRequest({
-      userId,
-      amountPaise: Number(amountPaise),
+      userId: effectiveUserId,
+      amountPaise: numericAmount,
       paymentMethod: 'YOUPI_UPI',
     });
 
@@ -32,22 +42,25 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Create YouPI Gateway Checkout Session
+    const appBaseUrl = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/$/, '');
     const youpiSession = await createYoupiCheckoutSession({
-      amountPaise: Number(amountPaise),
+      amountPaise: numericAmount,
       merchantOrderId: payResult.payment.id,
-      customerPhone: customerPhone || undefined,
-      customerName: customerName || undefined,
-      notes: `RankCity Wallet Recharge for ${userId}`,
+      customerPhone: customerPhone || session.user?.phone || undefined,
+      customerName: customerName || session.user?.name || undefined,
+      notes: `RankCity Wallet Recharge for ${effectiveUserId}`,
+      returnUrl: `${appBaseUrl}/publisher/wallet`,
     });
 
     payResult.payment.paymentReference = youpiSession.paymentId || youpiSession.sessionId;
     payResult.payment.updatedAt = new Date().toISOString();
+    persistPaymentRequest(payResult.payment);
 
     return NextResponse.json(
       {
         success: true,
         paymentId: payResult.payment.id,
-        sessionId: youpiSession.id || youpiSession.sessionId,
+        sessionId: youpiSession.paymentId || youpiSession.id || youpiSession.sessionId,
         checkoutUrl: youpiSession.checkoutUrl,
         session: youpiSession,
       },

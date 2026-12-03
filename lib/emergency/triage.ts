@@ -60,7 +60,7 @@ export const EMERGENCY_SCENARIOS: EmergencyScenario[] = [
       'Number of victims and whether any are trapped inside the vehicle',
       'Consciousness status (breathing, unconscious, heavy bleeding)',
     ],
-    suggestedContactIds: ['nat-108', 'nat-112', 'idr-my-hosp', 'idr-traffic', 'bhp-aiims', 'mum-kem-hosp', 'blr-victoria', 'del-aiims-trauma'],
+    suggestedContactIds: ['nat-108', 'nat-112', 'bhp-aiims', 'mum-kem-hosp', 'blr-victoria', 'del-aiims-trauma'],
     goldenHourTip: 'The first 60 minutes after severe trauma are the "Golden Hour". Getting the patient to a multi-trauma hospital within this window triples survival chances.',
   },
 
@@ -103,7 +103,7 @@ export const EMERGENCY_SCENARIOS: EmergencyScenario[] = [
       'Transaction UTR or Reference number from the SMS alert',
       'The caller\'s mobile number or website link used',
     ],
-    suggestedContactIds: ['nat-1930', 'nat-100', 'idr-police-cr', 'bhp-police-cr', 'mum-police-cr', 'blr-police-cr', 'del-police-cr'],
+    suggestedContactIds: ['nat-1930', 'nat-100', 'bhp-police-cr', 'mum-police-cr', 'blr-police-cr', 'del-police-cr'],
     goldenHourTip: 'In cyber financial fraud, the first 2 hours are the Golden Hour. Calling 1930 promptly gives a 70%+ chance of freezing the defrauded funds in inter-bank transfer.',
   },
 
@@ -145,7 +145,7 @@ export const EMERGENCY_SCENARIOS: EmergencyScenario[] = [
       'Whether the patient is conscious and breathing',
       'Exact home address, apartment floor, and landmark for ambulance navigation',
     ],
-    suggestedContactIds: ['nat-108', 'idr-bombay-hosp', 'idr-medanta', 'bhp-aiims', 'mum-lilavati', 'blr-manipal', 'del-aiims-trauma'],
+    suggestedContactIds: ['nat-108', 'bhp-aiims', 'mum-lilavati', 'blr-manipal', 'del-aiims-trauma'],
     goldenHourTip: 'Angioplasty or thrombolysis within 90 minutes of onset saves heart muscle from permanent necrosis. Rush directly to an emergency cardiac center with a 24x7 Cath Lab.',
   },
 
@@ -178,7 +178,7 @@ export const EMERGENCY_SCENARIOS: EmergencyScenario[] = [
       },
       {
         step: '4. Rush to Govt District/Medical Hospital',
-        description: 'Anti-Snake Venom (ASV) is available 24x7 free at Government Medical Colleges and District Hospitals (e.g. MY Hospital in Indore, Hamidia in Bhopal).',
+        description: 'Anti-Snake Venom (ASV) is available 24x7 free at Government Medical Colleges and District Hospitals (e.g. Hamidia in Bhopal, KEM in Mumbai).',
       },
     ],
     whatToTellOperator: [
@@ -186,7 +186,7 @@ export const EMERGENCY_SCENARIOS: EmergencyScenario[] = [
       'Visible symptoms: local swelling, bleeding, drooping eyelids (ptosis), difficulty swallowing',
       'Snake appearance if seen safely (do NOT try to catch or kill the snake)',
     ],
-    suggestedContactIds: ['nat-108', 'nat-poison', 'idr-my-hosp', 'idr-snake', 'bhp-hamidia', 'mum-kem-hosp', 'del-safdarjung'],
+    suggestedContactIds: ['nat-108', 'nat-poison', 'bhp-hamidia', 'mum-kem-hosp', 'del-safdarjung'],
     goldenHourTip: 'Polyvalent Anti-Snake Venom (ASV) administered in a hospital within 2-4 hours neutralizes Cobra, Krait, Russell\'s Viper, and Saw-scaled Viper venom effectively.',
   },
 
@@ -229,8 +229,8 @@ export const EMERGENCY_SCENARIOS: EmergencyScenario[] = [
       'Description of the harasser / vehicle registration number if visible',
       'Whether you are currently in immediate physical danger',
     ],
-    suggestedContactIds: ['nat-1091', 'nat-100', 'nat-112', 'idr-police-cr', 'bhp-police-cr', 'mum-police-cr', 'del-police-cr'],
-    goldenHourTip: 'Dial 112 or 1091 directly. Most Indian cities have dedicated women interceptor fleets (like Indore & Bhopal Sanjeevani/Urja desks) that arrive in 5-10 minutes.',
+    suggestedContactIds: ['nat-1091', 'nat-100', 'nat-112', 'bhp-police-cr', 'mum-police-cr', 'del-police-cr'],
+    goldenHourTip: 'Dial 112 or 1091 directly. Most Indian cities have dedicated women interceptor fleets (like Bhopal Urja desks) that arrive in 5-10 minutes.',
   },
 
   {
@@ -271,7 +271,7 @@ export const EMERGENCY_SCENARIOS: EmergencyScenario[] = [
       'Nature of fire (electrical, LPG gas cylinder, chemicals, general)',
       'Whether any people or children are trapped inside',
     ],
-    suggestedContactIds: ['nat-101', 'nat-lpg', 'idr-fire', 'bhp-fire', 'mum-fire', 'blr-fire', 'del-fire'],
+    suggestedContactIds: ['nat-101', 'nat-lpg', 'bhp-fire', 'mum-fire', 'blr-fire', 'del-fire'],
     goldenHourTip: 'In building fires, smoke inhalation is deadlier than flames. Drop low to the floor where air is cooler and cover mouth with a damp cloth while escaping.',
   },
 
@@ -313,7 +313,7 @@ export const EMERGENCY_SCENARIOS: EmergencyScenario[] = [
       'Specific Component: Whole Blood, Packed Red Cells (PRBC), or Single Donor Platelets (SDP)',
       'Treating hospital name and units required urgently',
     ],
-    suggestedContactIds: ['nat-104', 'idr-redcross-blood', 'idr-model-blood', 'bhp-redcross', 'mum-blood', 'blr-lions-blood', 'del-redcross'],
+    suggestedContactIds: ['nat-104', 'bhp-redcross', 'mum-blood', 'blr-lions-blood', 'del-redcross'],
     goldenHourTip: 'For rare groups (O-, A-, B-, AB-), contact the Indian Red Cross Society immediately — they manage voluntary rare-donor WhatsApp and telephone registries.',
   },
 
@@ -381,14 +381,14 @@ export const EMERGENCY_SCENARIOS: EmergencyScenario[] = [
       },
       {
         step: '3. Contact Local City Animal Ambulance',
-        description: 'Call local PFA (Indore: 98260-55111, Bhopal: 94247-90000, Mumbai BSPCA: 022-24137518, Bangalore CUPA: 080-22947300).',
+        description: 'Call local PFA or SPCA (Bhopal: 94247-90000, Mumbai BSPCA: 022-24137518, Bangalore CUPA: 080-22947300).',
       },
     ],
     whatToTellOperator: [
       'Exact street landmark and city location where the animal is lying',
       'Type of animal (dog, cow, calf, bird) and visible injuries (broken leg, bleeding, unable to stand)',
     ],
-    suggestedContactIds: ['nat-animal', 'idr-pfa-animal', 'bhp-animal', 'mum-bspca', 'blr-cupa', 'del-animal'],
+    suggestedContactIds: ['nat-animal', 'bhp-animal', 'mum-bspca', 'blr-cupa', 'del-animal'],
     goldenHourTip: 'Never give human painkillers (like Paracetamol or Diclofenac) to dogs or cats — they are highly toxic and fatal to animals. Await veterinary guidance.',
   },
 
@@ -430,7 +430,7 @@ export const EMERGENCY_SCENARIOS: EmergencyScenario[] = [
       'Exact pole number, transformer location, or colony address',
       'Whether a live wire is sparking on a road or touching a person/vehicle',
     ],
-    suggestedContactIds: ['idr-mppkvvcl', 'bhp-discom', 'mum-best', 'blr-bescom', 'nat-108', 'nat-101'],
+    suggestedContactIds: ['bhp-discom', 'mum-best', 'blr-bescom', 'nat-108', 'nat-101'],
     goldenHourTip: 'Keep a minimum 10-meter (33 feet) distance from fallen high-voltage wires on roads, especially during rain, as current conducts through wet soil.',
   },
 ];

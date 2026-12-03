@@ -1,11 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { verifyAdminRequest } from '@/lib/auth/admin-check';
 
 export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authResult = await verifyAdminRequest(req);
+    if (!authResult.authorized) {
+      return NextResponse.json(
+        { error: authResult.error },
+        { status: authResult.status || 401 }
+      );
+    }
+
     const { id } = await params;
     const body = await req.json();
     const { status, rejectionReason, isFeatured } = body;
@@ -20,10 +29,10 @@ export async function PUT(
     }
 
     if (typeof isFeatured === 'boolean') {
-      web.isFeatured = isFeatured;
+      db.updateBusiness(id, { isFeatured });
     }
 
-    return NextResponse.json({ success: true, website: web });
+    return NextResponse.json({ success: true, website: db.getWebsiteById(id) });
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });
   }

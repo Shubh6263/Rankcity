@@ -1,12 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
 import { db } from '@/lib/db';
+import { requireAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
+  await db.ensureSynced();
   const { searchParams } = new URL(req.url);
   const publisherId = searchParams.get('publisherId') || searchParams.get('ownerId');
+
+  let authUserId: string | null = null;
+  try {
+    const clerkAuth = await auth();
+    authUserId = clerkAuth.userId || null;
+  } catch {
+    authUserId = null;
+  }
+  const authUser = authUserId ? db.getUser(authUserId) : undefined;
+  const requesterIsAdmin = authUser?.role === 'ADMIN' || authUser?.role === 'SUPER_ADMIN';
 
   const campaigns = publisherId
     ? db.campaigns.filter((c) => c.publisherId === publisherId)
@@ -30,11 +43,11 @@ export async function GET(req: NextRequest) {
     const increment = category?.bidIncrementPaise || db.settings.defaultBidIncrementPaise;
     const minNextPaise = Math.max(highestPaise + increment, category?.minBidPaise || db.settings.defaultMinBidPaise);
 
-    const isOwner = Boolean(publisherId && camp.publisherId === publisherId);
+    // Strictly verify session before revealing private maxBidPaise / maxBudgetPaise
+    const isOwner = Boolean(authUserId && (camp.publisherId === authUserId || requesterIsAdmin));
 
     return {
       ...camp,
-      // Req 8: Competitor maxBidPaise & maxBudgetPaise must NEVER be exposed publicly or to rivals
       maxBidPaise: isOwner ? camp.maxBidPaise : undefined,
       maxBudgetPaise: isOwner ? camp.maxBudgetPaise : undefined,
       businessName: business?.name || 'Local Business',
@@ -63,7 +76,16 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const result = db.createCampaign(body);
+    const session = await requireAuthenticatedUser(req, body.publisherId);
+    if (!session.authorized || !session.userId) {
+      return unauthorizedResponse(session);
+    }
+
+    const effectivePublisherId = session.isAdmin && body.publisherId ? body.publisherId : session.userId;
+    const result = db.createCampaign({
+      ...body,
+      publisherId: effectivePublisherId,
+    });
 
     if (!result.success) {
       return NextResponse.json({ error: result.error }, { status: 400 });

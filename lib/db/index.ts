@@ -43,6 +43,24 @@ import {
   PaymentRequest,
 } from '@/types';
 import { supabaseAdmin } from '@/lib/supabase/server';
+import {
+  persistAuditLog,
+  persistBid,
+  persistCampaign,
+  persistEnquiry,
+  persistFavorite,
+  persistFraudAlert,
+  persistInvoice,
+  persistNotification,
+  persistPaymentRequest,
+  persistReview,
+  persistSettings,
+  persistTeamMember,
+  persistTransaction,
+  persistVerification,
+  persistWallet,
+  runAsyncPersist,
+} from './supabaseSync';
 import { locationDb } from '@/lib/location/service';
 import { DEFAULT_PLATFORM_CONFIG, validatePlatformConfig } from '@/lib/billing/config';
 import {
@@ -99,6 +117,9 @@ class DatabaseStore {
   businesses: Business[] = [...initialBusinesses];
   campaigns: Campaign[] = [...initialCampaigns];
 
+  private syncPromise: Promise<void> | null = null;
+  private hasSynced = false;
+
   constructor() {
     // Ensure every business in memory has a unique businessCode assigned
     let seq = 1001;
@@ -108,18 +129,75 @@ class DatabaseStore {
       }
     });
 
-    this.syncWithSupabase();
+    this.ensureSynced();
+  }
+
+  async ensureSynced(): Promise<void> {
+    if (this.hasSynced) return;
+    if (!this.syncPromise) {
+      this.syncPromise = this.syncWithSupabase().finally(() => {
+        this.hasSynced = true;
+      });
+    }
+    return this.syncPromise;
   }
 
   async syncWithSupabase() {
     try {
-      // Fetch live businesses, campaigns, categories, and locations concurrently in parallel
-      const [bizResult, campResult, catResult, locResult] = await Promise.allSettled([
+      const [
+        bizResult,
+        campResult,
+        catResult,
+        locResult,
+        profResult,
+        walletResult,
+        txResult,
+        payResult,
+        bidResult,
+        invResult,
+        revResult,
+        enqResult,
+        verifResult,
+        notifResult,
+        favResult,
+        teamResult,
+        fraudResult,
+        auditResult,
+        settingsResult,
+      ] = await Promise.allSettled([
         supabaseAdmin.from('businesses').select('*'),
         supabaseAdmin.from('campaigns').select('*'),
         supabaseAdmin.from('categories').select('*'),
         supabaseAdmin.from('locations').select('*'),
+        supabaseAdmin.from('profiles').select('*'),
+        supabaseAdmin.from('wallets').select('*'),
+        supabaseAdmin.from('wallet_transactions').select('*').order('timestamp', { ascending: false }),
+        supabaseAdmin.from('payment_requests').select('*').order('created_at', { ascending: false }),
+        supabaseAdmin.from('bids').select('*').order('timestamp', { ascending: false }),
+        supabaseAdmin.from('invoices').select('*').order('date', { ascending: false }),
+        supabaseAdmin.from('reviews').select('*').order('created_at', { ascending: false }),
+        supabaseAdmin.from('enquiries').select('*').order('created_at', { ascending: false }),
+        supabaseAdmin.from('business_verifications').select('*').order('submitted_at', { ascending: false }),
+        supabaseAdmin.from('notifications').select('*').order('timestamp', { ascending: false }),
+        supabaseAdmin.from('favorites').select('*'),
+        supabaseAdmin.from('team_members').select('*'),
+        supabaseAdmin.from('fraud_alerts').select('*').order('detected_at', { ascending: false }),
+        supabaseAdmin.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(200),
+        supabaseAdmin.from('platform_settings').select('*').eq('id', 'global_default').maybeSingle(),
       ]);
+
+      if (profResult.status === 'fulfilled' && !profResult.value.error && Array.isArray(profResult.value.data)) {
+        this.users = profResult.value.data.map((u: any) => ({
+          id: u.id,
+          name: u.name || 'User',
+          email: u.email || '',
+          role: (u.role || 'CUSTOMER') as UserRole,
+          phone: u.phone || '',
+          companyName: u.company_name || undefined,
+          avatarUrl: u.avatar_url || undefined,
+          createdAt: u.created_at || new Date().toISOString(),
+        }));
+      }
 
       if (bizResult.status === 'fulfilled' && !bizResult.value.error && Array.isArray(bizResult.value.data)) {
         this.businesses = bizResult.value.data.map((b: any) => ({
@@ -158,6 +236,8 @@ class DatabaseStore {
           reviewCount: Number(b.review_count) || 0,
           isVerified: b.is_verified ?? false,
           isFeatured: b.is_featured ?? false,
+          verificationStatus: b.verification_status || undefined,
+          isSuspended: b.is_suspended ?? false,
           status: b.status || 'approved',
           totalViews: b.total_views || 0,
           totalCalls: b.total_calls || 0,
@@ -177,16 +257,19 @@ class DatabaseStore {
           websiteId: c.business_id,
           publisherId: c.publisher_id,
           categoryId: c.category_id,
+          subcategoryId: c.subcategory_id || undefined,
           locationId: c.location_id,
           targetRank: c.target_rank || 1,
           currentRank: c.current_rank || 1,
           maxBidPaise: Number(c.max_bid_paise) || 1000,
           effectiveBidPaise: Number(c.effective_bid_paise) || 1000,
           spentPaise: Number(c.spent_paise) || 0,
-          durationDays: 30,
+          durationDays: Number(c.duration_days) || 30,
           startDate: c.start_date,
           endDate: c.end_date,
           status: c.status || 'active',
+          suspensionReason: c.suspension_reason || undefined,
+          paymentId: c.payment_id || undefined,
           autoBidEnabled: c.auto_bid_enabled || false,
           maxBudgetPaise: Number(c.max_budget_paise) || 50000,
           createdAt: c.created_at,
@@ -223,6 +306,235 @@ class DatabaseStore {
           latitude: l.latitude,
           longitude: l.longitude,
         }));
+      }
+
+      if (walletResult.status === 'fulfilled' && !walletResult.value.error && Array.isArray(walletResult.value.data)) {
+        walletResult.value.data.forEach((w: any) => {
+          this.wallets[w.user_id] = {
+            userId: w.user_id,
+            balancePaise: Number(w.balance_paise) || 0,
+            reservedPaise: Number(w.reserved_paise) || 0,
+            updatedAt: w.updated_at || new Date().toISOString(),
+          };
+        });
+      }
+
+      if (txResult.status === 'fulfilled' && !txResult.value.error && Array.isArray(txResult.value.data) && txResult.value.data.length > 0) {
+        this.transactions = txResult.value.data.map((t: any) => ({
+          id: t.id,
+          userId: t.user_id,
+          amountPaise: Number(t.amount_paise) || 0,
+          type: t.type,
+          status: t.status,
+          description: t.description,
+          paymentMethod: t.payment_method,
+          gatewayRef: t.gateway_ref || undefined,
+          upiId: t.upi_id || undefined,
+          timestamp: t.timestamp,
+        }));
+      }
+
+      if (payResult.status === 'fulfilled' && !payResult.value.error && Array.isArray(payResult.value.data) && payResult.value.data.length > 0) {
+        this.payments = payResult.value.data.map((p: any) => ({
+          id: p.id,
+          businessId: p.business_id || 'wallet_topup',
+          businessName: p.business_name || undefined,
+          campaignId: p.campaign_id || '',
+          userId: p.user_id,
+          amountPaise: Number(p.amount_paise) || 0,
+          platformFeePaise: Number(p.platform_fee_paise) || 0,
+          gstPaise: Number(p.gst_paise) || 0,
+          totalAmountPaise: Number(p.total_amount_paise) || 0,
+          utr: p.utr || undefined,
+          paymentMethod: p.payment_method || 'UPI',
+          upiId: p.upi_id || undefined,
+          paymentReference: p.payment_reference || undefined,
+          screenshotUrl: p.screenshot_url || undefined,
+          status: p.status,
+          submittedAt: p.submitted_at || undefined,
+          verifiedAt: p.verified_at || undefined,
+          verifiedBy: p.verified_by || undefined,
+          rejectionReason: p.rejection_reason || undefined,
+          createdAt: p.created_at,
+          updatedAt: p.updated_at || undefined,
+        }));
+      }
+
+      if (bidResult.status === 'fulfilled' && !bidResult.value.error && Array.isArray(bidResult.value.data) && bidResult.value.data.length > 0) {
+        this.bids = bidResult.value.data.map((b: any) => ({
+          id: b.id,
+          campaignId: b.campaign_id,
+          publisherId: b.publisher_id,
+          publisherName: b.publisher_name,
+          businessName: b.business_name,
+          websiteTitle: b.business_name,
+          maxBidPaise: Number(b.max_bid_paise) || 0,
+          effectivePricePaise: Number(b.effective_price_paise) || 0,
+          rankAwarded: Number(b.rank_awarded) || 1,
+          isAutoBid: Boolean(b.is_auto_bid),
+          categorySlug: b.category_slug,
+          locationSlug: b.location_slug,
+          timestamp: b.timestamp,
+        }));
+      }
+
+      if (invResult.status === 'fulfilled' && !invResult.value.error && Array.isArray(invResult.value.data) && invResult.value.data.length > 0) {
+        this.invoices = invResult.value.data.map((i: any) => ({
+          id: i.id,
+          invoiceNumber: i.invoice_number,
+          userId: i.user_id,
+          businessId: i.business_id || undefined,
+          businessName: i.business_name || undefined,
+          campaignId: i.campaign_id || undefined,
+          amountPaise: Number(i.amount_paise) || 0,
+          taxPaise: Number(i.tax_paise) || 0,
+          totalPaise: Number(i.total_paise) || 0,
+          status: i.status,
+          description: i.description,
+          paymentMethod: i.payment_method || undefined,
+          gatewayRef: i.gateway_ref || undefined,
+          date: i.date,
+        }));
+      }
+
+      if (revResult.status === 'fulfilled' && !revResult.value.error && Array.isArray(revResult.value.data) && revResult.value.data.length > 0) {
+        this.reviews = revResult.value.data.map((r: any) => ({
+          id: r.id,
+          businessId: r.business_id,
+          businessName: r.business_name || '',
+          userId: r.user_id,
+          userName: r.user_name,
+          userAvatar: r.user_avatar || undefined,
+          rating: Number(r.rating) || 5,
+          comment: r.comment,
+          photos: Array.isArray(r.photos) ? r.photos : [],
+          reply: r.reply || undefined,
+          status: r.status || 'approved',
+          createdAt: r.created_at,
+          updatedAt: r.updated_at || undefined,
+        }));
+      }
+
+      if (enqResult.status === 'fulfilled' && !enqResult.value.error && Array.isArray(enqResult.value.data) && enqResult.value.data.length > 0) {
+        this.enquiries = enqResult.value.data.map((e: any) => ({
+          id: e.id,
+          businessId: e.business_id,
+          businessName: e.business_name || '',
+          campaignId: e.campaign_id || undefined,
+          customerName: e.name,
+          customerPhone: e.phone,
+          customerEmail: e.email || undefined,
+          message: e.message,
+          serviceRequested: e.service_requested || undefined,
+          preferredTime: e.preferred_time || undefined,
+          type: e.type || 'enquiry',
+          status: e.status || 'new',
+          notes: e.notes || undefined,
+          createdAt: e.created_at,
+        }));
+      }
+
+      if (verifResult.status === 'fulfilled' && !verifResult.value.error && Array.isArray(verifResult.value.data) && verifResult.value.data.length > 0) {
+        this.verifications = verifResult.value.data.map((v: any) => ({
+          id: v.id,
+          businessId: v.business_id,
+          businessName: v.business_name,
+          submittedBy: v.submitted_by,
+          submitterName: v.submitter_name,
+          documentType: v.document_type,
+          documentNumber: v.document_number,
+          documentUrl: v.document_url || undefined,
+          notes: v.notes || undefined,
+          status: v.status,
+          rejectionReason: v.rejection_reason || undefined,
+          reviewedBy: v.reviewed_by || undefined,
+          reviewedAt: v.reviewed_at || undefined,
+          submittedAt: v.submitted_at,
+        }));
+      }
+
+      if (notifResult.status === 'fulfilled' && !notifResult.value.error && Array.isArray(notifResult.value.data) && notifResult.value.data.length > 0) {
+        this.notifications = notifResult.value.data.map((n: any) => ({
+          id: n.id,
+          userId: n.user_id,
+          title: n.title,
+          message: n.message,
+          type: n.type,
+          read: Boolean(n.read),
+          actionUrl: n.action_url || undefined,
+          quickBidAmountPaise: n.quick_bid_amount_paise ? Number(n.quick_bid_amount_paise) : undefined,
+          campaignId: n.campaign_id || undefined,
+          timestamp: n.timestamp,
+        }));
+      }
+
+      if (favResult.status === 'fulfilled' && !favResult.value.error && Array.isArray(favResult.value.data)) {
+        this.favorites = favResult.value.data.map((f: any) => ({
+          id: f.id,
+          userId: f.user_id,
+          businessId: f.business_id,
+          createdAt: f.created_at,
+        }));
+      }
+
+      if (teamResult.status === 'fulfilled' && !teamResult.value.error && Array.isArray(teamResult.value.data)) {
+        this.teamMembers = teamResult.value.data.map((m: any) => ({
+          id: m.id,
+          businessId: m.business_id,
+          businessName: m.business_name || undefined,
+          userId: m.user_id || undefined,
+          name: m.name,
+          email: m.email,
+          role: m.role,
+          permissions: Array.isArray(m.permissions) ? m.permissions : [],
+          status: m.status,
+          addedAt: m.added_at,
+        }));
+      }
+
+      if (fraudResult.status === 'fulfilled' && !fraudResult.value.error && Array.isArray(fraudResult.value.data)) {
+        this.fraudAlerts = fraudResult.value.data.map((f: any) => ({
+          id: f.id,
+          publisherId: f.publisher_id,
+          businessId: f.business_id || undefined,
+          riskScore: Number(f.risk_score) || 0,
+          reason: f.reason,
+          ipAddress: f.ip_address || '',
+          detectedAt: f.detected_at,
+          status: f.status,
+        }));
+      }
+
+      if (auditResult.status === 'fulfilled' && !auditResult.value.error && Array.isArray(auditResult.value.data) && auditResult.value.data.length > 0) {
+        this.auditLogs = auditResult.value.data.map((a: any) => ({
+          id: a.id,
+          actorId: a.actor_id,
+          actorName: a.actor_name,
+          actorRole: a.actor_role,
+          action: a.action,
+          targetType: a.target_type,
+          targetId: a.target_id,
+          details: a.details || {},
+          ipAddress: a.ip_address || undefined,
+          timestamp: a.created_at,
+        }));
+      }
+
+      if (settingsResult.status === 'fulfilled' && !settingsResult.value.error && settingsResult.value.data) {
+        const s = settingsResult.value.data;
+        this.settings = {
+          ...this.settings,
+          maxSponsoredPositions: Number(s.max_sponsored_positions) || this.settings.maxSponsoredPositions,
+          campaignDurationDays: Number(s.campaign_duration_days) || this.settings.campaignDurationDays,
+          defaultMinBidPaise: Number(s.default_min_bid_paise) || this.settings.defaultMinBidPaise,
+          defaultBidIncrementPaise: Number(s.default_bid_increment_paise) || this.settings.defaultBidIncrementPaise,
+          defaultIncrementPaise: Number(s.default_bid_increment_paise) || this.settings.defaultIncrementPaise,
+          platformCommissionPercent: Number(s.platform_commission_percent) || this.settings.platformCommissionPercent,
+          gstPercent: Number(s.gst_percent) || this.settings.gstPercent,
+          organicPageSize: Number(s.organic_page_size) || this.settings.organicPageSize,
+          instantOutbidAlerts: s.instant_outbid_alerts ?? this.settings.instantOutbidAlerts,
+          maintenanceMode: s.maintenance_mode ?? this.settings.maintenanceMode,
+        };
       }
     } catch (e) {
       console.error('Supabase parallel sync notice:', e);
@@ -263,19 +575,56 @@ class DatabaseStore {
     return this.users.find((u) => u.id === id);
   }
 
+  private isAdminEmail(email?: string): boolean {
+    if (!email) return false;
+    const raw = process.env.ADMIN_EMAILS || '';
+    const allowed = raw
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    return allowed.includes(email.trim().toLowerCase());
+  }
+
   upsertUser(data: { id: string; name: string; email: string; role?: UserRole; phone?: string; avatarUrl?: string }): User {
+    const elevatedByEmail = this.isAdminEmail(data.email);
     let user = this.users.find((u) => u.id === data.id);
     if (user) {
-      if (data.name && user.name !== data.name) user.name = data.name;
-      if (data.email && user.email !== data.email) user.email = data.email;
-      if (data.avatarUrl) user.avatarUrl = data.avatarUrl;
+      let changed = false;
+      if (data.name && user.name !== data.name) {
+        user.name = data.name;
+        changed = true;
+      }
+      if (data.email && user.email !== data.email) {
+        user.email = data.email;
+        changed = true;
+      }
+      if (data.avatarUrl && user.avatarUrl !== data.avatarUrl) {
+        user.avatarUrl = data.avatarUrl;
+        changed = true;
+      }
+      if (elevatedByEmail && user.role !== 'SUPER_ADMIN' && user.role !== 'ADMIN') {
+        user.role = 'SUPER_ADMIN';
+        changed = true;
+      }
+      if (changed) {
+        runAsyncPersist('profiles.update', () =>
+          supabaseAdmin.from('profiles').upsert({
+            id: user!.id,
+            name: user!.name,
+            email: user!.email,
+            role: user!.role,
+            phone: user!.phone || null,
+            avatar_url: user!.avatarUrl || null,
+          }, { onConflict: 'id' })
+        );
+      }
       return user;
     }
     user = {
       id: data.id,
       name: data.name || 'Member',
       email: data.email || '',
-      role: data.role || 'CUSTOMER',
+      role: elevatedByEmail ? 'SUPER_ADMIN' : (data.role || 'CUSTOMER'),
       phone: data.phone || '',
       avatarUrl: data.avatarUrl,
       createdAt: new Date().toISOString(),
@@ -283,16 +632,16 @@ class DatabaseStore {
     this.users.push(user);
 
     // Asynchronously persist profile to Supabase
-    supabaseAdmin.from('profiles').upsert({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      phone: user.phone,
-      avatar_url: user.avatarUrl,
-    }).then(({ error }: any) => {
-      if (error) console.error('Supabase profile upsert error:', error);
-    });
+    runAsyncPersist('profiles.upsert', () =>
+      supabaseAdmin.from('profiles').upsert({
+        id: user!.id,
+        name: user!.name,
+        email: user!.email,
+        role: user!.role,
+        phone: user!.phone || null,
+        avatar_url: user!.avatarUrl || null,
+      }, { onConflict: 'id' })
+    );
 
     return user;
   }
@@ -807,6 +1156,9 @@ class DatabaseStore {
     biz.status = status;
     if (rejectionReason) biz.rejectionReason = rejectionReason;
     if (status === 'approved') biz.isVerified = true;
+    runAsyncPersist('businesses.status', () =>
+      supabaseAdmin.from('businesses').update({ status: biz.status, is_verified: biz.isVerified }).eq('id', biz.id)
+    );
     return biz;
   }
 
@@ -826,6 +1178,16 @@ class DatabaseStore {
       biz.totalClicks = (biz.totalClicks || 0) + 1;
     }
     else if (leadType === 'view') biz.totalViews += 1;
+
+    runAsyncPersist('businesses.counters', () =>
+      supabaseAdmin.from('businesses').update({
+        total_views: biz.totalViews,
+        total_calls: biz.totalCalls,
+        total_whatsapp: biz.totalWhatsapp,
+        total_directions: biz.totalDirections,
+        total_website_clicks: biz.totalWebsiteClicks,
+      }).eq('id', biz.id)
+    );
   }
 
   recordWebsiteClick(id: string): void {
@@ -846,6 +1208,7 @@ class DatabaseStore {
         c.status = 'expired';
         c.updatedAt = new Date(now).toISOString();
         expired.push(c);
+        persistCampaign(c, this.getUser(c.publisherId));
 
         // Req 12: Business free listing is preserved indefinitely!
         // Notify owner
@@ -1132,6 +1495,7 @@ class DatabaseStore {
     }
 
     Object.assign(this.settings, updates);
+    persistSettings(this.settings);
 
     const admin = this.getUser(adminId);
     this.createAuditLog({
@@ -1213,6 +1577,8 @@ class DatabaseStore {
         };
       }
       wallet.reservedPaise += calculatedEffectivePricePaise;
+      wallet.updatedAt = new Date().toISOString();
+      persistWallet(wallet, this.getUser(data.publisherId));
     }
 
     const startDate = new Date();
@@ -1277,6 +1643,8 @@ class DatabaseStore {
       },
     ];
 
+    persistCampaign(newCampaign, this.getUser(data.publisherId));
+
     return { success: true, campaign: newCampaign, payment: createdPayment };
   }
 
@@ -1314,6 +1682,8 @@ class DatabaseStore {
     }
 
     wallet.reservedPaise += deltaPaise;
+    wallet.updatedAt = new Date().toISOString();
+    persistWallet(wallet, this.getUser(data.publisherId));
 
     const previousRanks = new Map<string, number>();
     this.campaigns.forEach((c) => previousRanks.set(c.id, c.currentRank));
@@ -1346,8 +1716,10 @@ class DatabaseStore {
       locationSlug: campaign.locationId,
     };
     this.bids.unshift(bidRecord);
+    persistBid(bidRecord);
 
     this.recalculateVickreyRankings(campaign.categoryId, campaign.locationId, campaign.subcategoryId);
+    persistCampaign(campaign, this.getUser(data.publisherId));
 
     const rivals = this.campaigns.filter(
       (c) =>
@@ -1366,11 +1738,13 @@ class DatabaseStore {
 
         if (rivalWallet.balancePaise - rivalWallet.reservedPaise >= rivalDelta) {
           rivalWallet.reservedPaise += rivalDelta;
+          rivalWallet.updatedAt = new Date().toISOString();
+          persistWallet(rivalWallet, this.getUser(rival.publisherId));
           rival.maxBidPaise = autoBidTarget;
           rival.updatedAt = new Date().toISOString();
 
           const rivalBiz = this.getBusinessById(rival.businessId || rival.websiteId || '');
-          this.bids.unshift({
+          const autoBidRecord: BidRecord = {
             id: `bid_auto_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
             campaignId: rival.id,
             publisherId: rival.publisherId,
@@ -1384,9 +1758,12 @@ class DatabaseStore {
             timestamp: new Date().toISOString(),
             categorySlug: category?.slug || 'general',
             locationSlug: rival.locationId,
-          });
+          };
+          this.bids.unshift(autoBidRecord);
+          persistBid(autoBidRecord);
 
           this.recalculateVickreyRankings(campaign.categoryId, campaign.locationId, campaign.subcategoryId);
+          persistCampaign(rival, this.getUser(rival.publisherId));
         }
       }
     }
@@ -1453,6 +1830,7 @@ class DatabaseStore {
     const wallet = this.getWallet(data.userId);
     wallet.balancePaise += data.amountPaise;
     wallet.updatedAt = new Date().toISOString();
+    persistWallet(wallet, this.getUser(data.userId));
 
     const tx: WalletTransaction = {
       id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -1468,16 +1846,14 @@ class DatabaseStore {
     };
 
     this.transactions.unshift(tx);
+    persistTransaction(tx, this.getUser(data.userId));
 
-    this.notifications.unshift({
-      id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    this.createNotification({
       userId: data.userId,
       title: 'Business Wallet Credited',
       message: `₹${(data.amountPaise / 100).toFixed(0)} added to your business wallet via ${data.paymentMethod}.`,
       type: 'wallet_credit',
-      read: false,
       actionUrl: '/publisher/wallet',
-      timestamp: new Date().toISOString(),
     });
 
     return { success: true, transaction: tx };
@@ -1497,6 +1873,7 @@ class DatabaseStore {
       timestamp: new Date().toISOString(),
     };
     this.transactions.unshift(tx);
+    persistTransaction(tx, this.getUser(tx.userId));
     return tx;
   }
 
@@ -1507,7 +1884,10 @@ class DatabaseStore {
 
   markNotificationRead(id: string): void {
     const notif = this.notifications.find((n) => n.id === id);
-    if (notif) notif.read = true;
+    if (notif) {
+      notif.read = true;
+      persistNotification(notif);
+    }
   }
 
   createNotification(data: Omit<NotificationItem, 'id' | 'timestamp' | 'read'> & { read?: boolean }): NotificationItem {
@@ -1518,6 +1898,7 @@ class DatabaseStore {
       ...data,
     };
     this.notifications.unshift(notif);
+    persistNotification(notif);
     return notif;
   }
 
@@ -1561,6 +1942,10 @@ class DatabaseStore {
 
     this.verifications.unshift(newVerif);
     biz.verificationStatus = 'pending';
+    persistVerification(newVerif);
+    runAsyncPersist('businesses.verif_pending', () =>
+      supabaseAdmin.from('businesses').update({ verification_status: 'pending' }).eq('id', biz.id)
+    );
 
     this.logAudit({
       actorId: data.submittedBy,
@@ -1589,6 +1974,7 @@ class DatabaseStore {
     verif.reviewedBy = reviewerId;
     verif.reviewedAt = new Date().toISOString();
     if (notes) verif.notes = notes;
+    persistVerification(verif);
 
     const biz = this.getBusinessById(verif.businessId);
     if (biz) {
@@ -1600,10 +1986,16 @@ class DatabaseStore {
         biz.verificationStatus = 'rejected';
         biz.rejectionReason = notes || 'Verification documentation rejected';
       }
+      runAsyncPersist('businesses.verif_review', () =>
+        supabaseAdmin.from('businesses').update({
+          is_verified: biz.isVerified,
+          verification_status: biz.verificationStatus,
+          status: biz.status,
+        }).eq('id', biz.id)
+      );
     }
 
-    this.notifications.unshift({
-      id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    this.createNotification({
       userId: verif.submittedBy,
       title: status === 'approved' ? 'Business Verification Approved!' : 'Verification Update Required',
       message:
@@ -1611,9 +2003,7 @@ class DatabaseStore {
           ? `Congratulations! ${verif.businessName} has been verified by the moderation team. The verified trust badge is now live.`
           : `Verification for ${verif.businessName} was declined: ${notes || 'Documentation did not match records.'}`,
       type: status === 'approved' ? 'verification_approved' : 'verification_rejected',
-      read: false,
       actionUrl: '/publisher/websites',
-      timestamp: new Date().toISOString(),
     });
 
     this.logAudit({
@@ -1698,21 +2088,22 @@ class DatabaseStore {
     };
 
     this.reviews.unshift(newReview);
+    persistReview(newReview);
 
     const bizReviews = this.reviews.filter((r) => r.businessId === biz.id && r.status === 'approved');
     const sum = bizReviews.reduce((acc, r) => acc + r.rating, 0);
     biz.reviewCount = bizReviews.length;
     biz.rating = Number((sum / bizReviews.length).toFixed(1));
+    runAsyncPersist('businesses.rating', () =>
+      supabaseAdmin.from('businesses').update({ rating: biz.rating, review_count: biz.reviewCount }).eq('id', biz.id)
+    );
 
-    this.notifications.unshift({
-      id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    this.createNotification({
       userId: biz.ownerId,
       title: 'New Customer Review Received',
       message: `${data.userName} rated ${biz.name} ${data.rating} stars: "${data.comment.slice(0, 80)}..."`,
       type: 'new_review',
-      read: false,
       actionUrl: `/publisher/reviews`,
-      timestamp: new Date().toISOString(),
     });
 
     return { success: true, review: newReview };
@@ -1732,6 +2123,7 @@ class DatabaseStore {
       repliedAt: new Date().toISOString(),
     };
     rev.updatedAt = new Date().toISOString();
+    persistReview(rev);
 
     return { success: true, review: rev };
   }
@@ -1746,6 +2138,7 @@ class DatabaseStore {
 
     rev.status = status;
     rev.updatedAt = new Date().toISOString();
+    persistReview(rev);
 
     const biz = this.getBusinessById(rev.businessId);
     if (biz) {
@@ -1754,6 +2147,9 @@ class DatabaseStore {
         const sum = approvedReviews.reduce((acc, r) => acc + r.rating, 0);
         biz.reviewCount = approvedReviews.length;
         biz.rating = Number((sum / approvedReviews.length).toFixed(1));
+        runAsyncPersist('businesses.rating_moderate', () =>
+          supabaseAdmin.from('businesses').update({ rating: biz.rating, review_count: biz.reviewCount }).eq('id', biz.id)
+        );
       }
     }
 
@@ -1818,17 +2214,15 @@ class DatabaseStore {
     };
 
     this.enquiries.unshift(newLead);
+    persistEnquiry(newLead);
     this.recordLead(biz.id, data.type === 'enquiry' ? 'view' : data.type);
 
-    this.notifications.unshift({
-      id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    this.createNotification({
       userId: biz.ownerId,
       title: `New Customer Lead: ${data.customerName}`,
       message: `${data.customerName} sent an inquiry for ${biz.name}: "${data.message.slice(0, 60)}..."`,
       type: 'new_enquiry',
-      read: false,
       actionUrl: '/publisher/leads',
-      timestamp: new Date().toISOString(),
     });
 
     return { success: true, lead: newLead };
@@ -1839,6 +2233,7 @@ class DatabaseStore {
     if (!lead) return false;
     lead.status = status;
     if (notes) lead.notes = notes;
+    persistEnquiry(lead);
     return true;
   }
 
@@ -1878,6 +2273,7 @@ class DatabaseStore {
     };
 
     this.teamMembers.push(member);
+    persistTeamMember(member);
     return { success: true, member };
   }
 
@@ -1885,6 +2281,7 @@ class DatabaseStore {
     const index = this.teamMembers.findIndex((m) => m.id === id);
     if (index === -1) return false;
     this.teamMembers.splice(index, 1);
+    persistTeamMember(null, id);
     return true;
   }
 
@@ -1902,6 +2299,7 @@ class DatabaseStore {
       id: `inv_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
     };
     this.invoices.unshift(inv);
+    persistInvoice(inv);
     return inv;
   }
 
@@ -1917,6 +2315,7 @@ class DatabaseStore {
       timestamp: new Date().toISOString(),
     };
     this.auditLogs.unshift(log);
+    persistAuditLog(log);
     return log;
   }
 
@@ -1937,14 +2336,17 @@ class DatabaseStore {
     const index = this.favorites.findIndex((f) => f.userId === userId && f.businessId === businessId);
     if (index >= 0) {
       this.favorites.splice(index, 1);
+      persistFavorite(null, { userId, businessId });
       return { isFavorite: false };
     } else {
-      this.favorites.unshift({
+      const fav: Favorite = {
         id: `fav_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         userId,
         businessId,
         createdAt: new Date().toISOString(),
-      });
+      };
+      this.favorites.unshift(fav);
+      persistFavorite(fav);
       return { isFavorite: true };
     }
   }
@@ -1963,6 +2365,7 @@ class DatabaseStore {
     camp.updatedAt = new Date().toISOString();
 
     this.recalculateVickreyRankings(camp.categoryId, camp.locationId, camp.subcategoryId);
+    persistCampaign(camp, this.getUser(camp.publisherId));
 
     const admin = this.getUser(adminId);
     this.logAudit({
@@ -1975,15 +2378,12 @@ class DatabaseStore {
       details: { businessId: camp.businessId, reason },
     });
 
-    this.notifications.unshift({
-      id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    this.createNotification({
       userId: camp.publisherId,
       title: 'Sponsored Campaign Suspended',
       message: `Your campaign has been suspended by administration: ${reason}`,
       type: 'campaign_suspended',
-      read: false,
       actionUrl: '/publisher/campaigns',
-      timestamp: new Date().toISOString(),
     });
 
     return { success: true, campaign: camp };
@@ -1998,6 +2398,7 @@ class DatabaseStore {
     camp.updatedAt = new Date().toISOString();
 
     this.recalculateVickreyRankings(camp.categoryId, camp.locationId, camp.subcategoryId);
+    persistCampaign(camp, this.getUser(camp.publisherId));
 
     const admin = this.getUser(adminId);
     this.logAudit({
@@ -2052,6 +2453,7 @@ class DatabaseStore {
     const alert = this.fraudAlerts.find((f) => f.id === id);
     if (!alert) return false;
     alert.status = action;
+    persistFraudAlert(alert);
     return true;
   }
 
@@ -2103,9 +2505,11 @@ class DatabaseStore {
     };
 
     this.payments.push(payment);
+    persistPaymentRequest(payment);
     if (campaign) {
       campaign.status = 'PAYMENT_PENDING';
       campaign.paymentId = payment.id;
+      persistCampaign(campaign, this.getUser(campaign.publisherId));
     }
 
     return { success: true, payment };
@@ -2136,11 +2540,13 @@ class DatabaseStore {
     payment.status = 'PAYMENT_SUBMITTED';
     payment.submittedAt = new Date().toISOString();
     payment.updatedAt = new Date().toISOString();
+    persistPaymentRequest(payment);
 
     const campaign = this.campaigns.find((c) => c.id === payment.campaignId);
     if (campaign) {
       campaign.status = 'PAYMENT_SUBMITTED';
       campaign.updatedAt = new Date().toISOString();
+      persistCampaign(campaign, this.getUser(campaign.publisherId));
     }
 
     this.createNotification({
@@ -2190,6 +2596,7 @@ class DatabaseStore {
     payment.verifiedAt = new Date().toISOString();
     payment.verifiedBy = data.verifiedBy;
     payment.updatedAt = new Date().toISOString();
+    persistPaymentRequest(payment);
 
     if (campaign) {
       // Activate campaign and set active period
@@ -2202,6 +2609,7 @@ class DatabaseStore {
 
       // Recalculate auction ranking
       this.recalculateVickreyRankings(campaign.categoryId, campaign.locationId, campaign.subcategoryId);
+      persistCampaign(campaign, this.getUser(campaign.publisherId));
 
       this.createTransaction({
         userId: payment.userId,
@@ -2217,6 +2625,7 @@ class DatabaseStore {
       const wallet = this.getWallet(payment.userId);
       wallet.balancePaise += payment.amountPaise;
       wallet.updatedAt = new Date().toISOString();
+      persistWallet(wallet, this.getUser(payment.userId));
 
       this.createTransaction({
         userId: payment.userId,
@@ -2230,8 +2639,7 @@ class DatabaseStore {
     }
 
     // Record invoice
-    this.invoices.push({
-      id: `inv_${Date.now()}`,
+    this.createInvoice({
       invoiceNumber: `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
       userId: payment.userId,
       businessId: payment.businessId,
@@ -2295,11 +2703,13 @@ class DatabaseStore {
     payment.verifiedAt = new Date().toISOString();
     payment.verifiedBy = data.verifiedBy;
     payment.updatedAt = new Date().toISOString();
+    persistPaymentRequest(payment);
 
     const campaign = this.campaigns.find((c) => c.id === payment.campaignId);
     if (campaign) {
       campaign.status = 'REJECTED';
       campaign.updatedAt = new Date().toISOString();
+      persistCampaign(campaign, this.getUser(campaign.publisherId));
     }
 
     this.createNotification({

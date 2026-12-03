@@ -1,21 +1,36 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { requireAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/server-auth';
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
+    const session = await requireAuthenticatedUser(request);
+    if (!session.authorized || !session.userId) {
+      return unauthorizedResponse(session);
+    }
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status') || undefined;
-    const verifications = db.getVerifications(status);
+    const allVerifs = db.getVerifications(status);
+    const verifications = session.isAdmin
+      ? allVerifs
+      : allVerifs.filter((v) => v.submittedBy === session.userId);
+
     return NextResponse.json({ success: true, verifications });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    const session = await requireAuthenticatedUser(request);
+    if (!session.authorized || !session.userId) {
+      return unauthorizedResponse(session);
+    }
+
     const body = await request.json();
-    const { businessId, submittedBy, submitterName, documentType, documentNumber, documentUrl, notes } = body;
+    const { businessId, submitterName, documentType, documentNumber, documentUrl, notes } = body;
 
     if (!businessId || !documentType || !documentNumber) {
       return NextResponse.json(
@@ -26,8 +41,8 @@ export async function POST(request: Request) {
 
     const res = db.submitVerification({
       businessId,
-      submittedBy: submittedBy || 'user_pub_2',
-      submitterName: submitterName || 'Business Owner',
+      submittedBy: session.userId,
+      submitterName: submitterName || session.user?.name || 'Business Owner',
       documentType,
       documentNumber,
       documentUrl,

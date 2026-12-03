@@ -1,12 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { verifyAdminRequest } from '@/lib/auth/admin-check';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const authResult = await verifyAdminRequest(req);
+  if (!authResult.authorized) {
+    return NextResponse.json(
+      { error: authResult.error },
+      { status: authResult.status || 401 }
+    );
+  }
+
   return NextResponse.json({ settings: db.settings });
 }
 
 export async function POST(req: NextRequest) {
   try {
+    const authResult = await verifyAdminRequest(req);
+    if (!authResult.authorized) {
+      return NextResponse.json(
+        { error: authResult.error },
+        { status: authResult.status || 401 }
+      );
+    }
+
     const body = await req.json();
     const {
       maxSponsoredPositions,
@@ -19,7 +36,6 @@ export async function POST(req: NextRequest) {
       organicPageSize,
       instantOutbidAlerts,
       maintenanceMode,
-      adminId = 'user_admin',
     } = body;
 
     const increment = defaultBidIncrementPaise ?? defaultIncrementPaise;
@@ -39,7 +55,7 @@ export async function POST(req: NextRequest) {
         ...(typeof instantOutbidAlerts === 'boolean' && { instantOutbidAlerts }),
         ...(typeof maintenanceMode === 'boolean' && { maintenanceMode }),
       },
-      adminId
+      authResult.adminId || 'usr_admin'
     );
 
     if (!result.success) {

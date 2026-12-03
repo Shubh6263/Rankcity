@@ -43,7 +43,6 @@ import {
 
 const CITIES = [
   { slug: 'all', name: 'All India', badge: 'National' },
-  { slug: 'indore', name: 'Indore', badge: 'Active Hub' },
   { slug: 'bhopal', name: 'Bhopal', badge: 'Capital' },
   { slug: 'mumbai', name: 'Mumbai', badge: 'Metro' },
   { slug: 'bengaluru', name: 'Bengaluru', badge: 'Tech Hub' },
@@ -61,7 +60,6 @@ function EmergencyDirectoryContent() {
       return urlCity;
     }
     const detected = (userCity || '').toLowerCase();
-    if (detected.includes('indore')) return 'indore';
     if (detected.includes('bhopal')) return 'bhopal';
     if (detected.includes('mumbai')) return 'mumbai';
     if (detected.includes('bengaluru') || detected.includes('bangalore')) return 'bengaluru';
@@ -211,34 +209,24 @@ function EmergencyDirectoryContent() {
               <span className="w-8 h-px bg-neutral-200" />
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
               {QUICK_NATIONAL_HELPLINES.map((item) => (
                 <a
                   key={item.number}
                   href={`tel:${item.number}`}
-                  className="group relative bg-white hover:bg-neutral-50 rounded-2xl p-4 border border-neutral-200 shadow-xs hover:shadow-md transition-all flex flex-col justify-between overflow-hidden"
+                  onClick={() => saveRecentContact({ id: `quick-${item.number}`, name: item.title, phone: item.number, category: 'national', cityName: 'Pan-India' })}
+                  className={`relative w-full aspect-[16/9] rounded-2xl sm:rounded-3xl overflow-hidden border ${item.borderColor || 'border-neutral-200/80'} shadow-xs hover:shadow-xl transition-all duration-300 group bg-white flex items-center justify-center cursor-pointer`}
+                  title={`Call ${item.number} ${item.title}`}
                 >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600 group-hover:bg-neutral-200/80 transition-colors">
-                      {item.badge}
-                    </span>
-                    <PhoneCall className="w-4 h-4 text-neutral-400 group-hover:text-red-600 transition-colors" />
-                  </div>
-                  <div>
-                    <div className="text-2xl sm:text-3xl font-black text-neutral-900 group-hover:text-red-600 transition-colors tracking-tight">
-                      {item.number}
-                    </div>
-                    <div className="text-xs font-bold text-neutral-800 line-clamp-1 mt-0.5">
-                      {item.title}
-                    </div>
-                    <div className="text-[11px] text-neutral-500 line-clamp-1 mt-0.5">
-                      {item.subtitle}
-                    </div>
-                  </div>
-                  <div className="mt-3 pt-2 border-t border-neutral-100 flex items-center justify-between text-[11px] font-bold text-red-600 group-hover:underline">
-                    <span>Tap to Call</span>
-                    <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-                  </div>
+                  {item.imageCard ? (
+                    <img
+                      src={item.imageCard}
+                      alt={`${item.number} ${item.title} - ${item.badge}`}
+                      className="w-full h-full object-contain group-hover:scale-[1.02] transition-transform duration-300"
+                    />
+                  ) : (
+                    <span className="text-xl font-bold">{item.number}</span>
+                  )}
                 </a>
               ))}
             </div>

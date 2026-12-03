@@ -1,24 +1,55 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { requireAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/server-auth';
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
+    const session = await requireAuthenticatedUser(request);
+    if (!session.authorized || !session.userId) {
+      return unauthorizedResponse(session);
+    }
+
     const { searchParams } = new URL(request.url);
     const businessId = searchParams.get('businessId') || undefined;
-    const teamMembers = db.getTeamMembers(businessId);
+
+    if (businessId && !session.isAdmin) {
+      const biz = db.getBusinessById(businessId);
+      if (!biz || biz.ownerId !== session.userId) {
+        return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+      }
+    }
+
+    const allMembers = db.getTeamMembers(businessId);
+    const teamMembers = session.isAdmin || businessId
+      ? allMembers
+      : allMembers.filter((m) => db.getBusinessById(m.businessId)?.ownerId === session.userId);
+
     return NextResponse.json({ success: true, teamMembers });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    const session = await requireAuthenticatedUser(request);
+    if (!session.authorized || !session.userId) {
+      return unauthorizedResponse(session);
+    }
+
     const body = await request.json();
     const { businessId, name, email, role, permissions } = body;
 
     if (!businessId || !name || !email) {
       return NextResponse.json({ success: false, error: 'businessId, name, and email are required' }, { status: 400 });
+    }
+
+    const biz = db.getBusinessById(businessId);
+    if (!biz) {
+      return NextResponse.json({ success: false, error: 'Business not found.' }, { status: 404 });
+    }
+    if (biz.ownerId !== session.userId && !session.isAdmin) {
+      return NextResponse.json({ success: false, error: 'Forbidden: Only business owner can manage team.' }, { status: 403 });
     }
 
     const res = db.addTeamMember({

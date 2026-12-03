@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getYoupiPaymentStatus } from '@/lib/youpi';
+import { requireAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -10,6 +11,11 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await requireAuthenticatedUser(req);
+    if (!session.authorized || !session.userId) {
+      return unauthorizedResponse(session);
+    }
+
     const { id } = await params;
     let payment = db.getPaymentById(id);
 
@@ -27,6 +33,10 @@ export async function GET(
           },
         }
       );
+    }
+
+    if (payment.userId !== session.userId && !session.isAdmin) {
+      return NextResponse.json({ error: 'Forbidden: You do not own this payment.' }, { status: 403 });
     }
 
     // If payment is pending or under review, check YouPI gateway for live status
@@ -53,7 +63,7 @@ export async function GET(
           // Reload updated payment
           payment = db.getPaymentById(payment.id)!;
         }
-      } catch (pollErr) {
+      } catch {
         // YouPI gateway call silent fallback
       }
     }

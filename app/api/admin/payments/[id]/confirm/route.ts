@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { verifyAdminRequest } from '@/lib/auth/admin-check';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -9,9 +10,16 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authResult = await verifyAdminRequest(req);
+    if (!authResult.authorized) {
+      return NextResponse.json(
+        { error: authResult.error },
+        { status: authResult.status || 401 }
+      );
+    }
+
     const { id } = await params;
-    const body = await req.json().catch(() => ({}));
-    const verifiedBy = body.verifiedBy || 'usr_admin';
+    const verifiedBy = authResult.adminId || 'usr_admin';
 
     const result = db.confirmPayment({
       paymentId: id,

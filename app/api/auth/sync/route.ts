@@ -1,24 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { requireAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/server-auth';
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { userId, name, email, avatarUrl, phone } = body;
 
-    if (!userId) {
-      return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
+    const session = await requireAuthenticatedUser(req, userId);
+    if (!session.authorized || !session.userId) {
+      return unauthorizedResponse(session);
     }
 
-    // Determine initial role: Check if user already owns businesses in db
-    const existingUser = db.getUser(userId);
-    const existingBusinesses = db.getBusinesses(userId);
+    const effectiveUserId = session.userId;
+    const existingUser = db.getUser(effectiveUserId);
+    const existingBusinesses = db.getBusinesses(effectiveUserId);
     const role = existingUser?.role || (existingBusinesses.length > 0 ? 'BUSINESS_OWNER' : 'CUSTOMER');
 
     const user = db.upsertUser({
-      id: userId,
-      name: name || existingUser?.name || 'User',
-      email: email || existingUser?.email || '',
+      id: effectiveUserId,
+      name: name || existingUser?.name || session.user?.name || 'User',
+      email: email || existingUser?.email || session.user?.email || '',
       role,
       phone: phone || existingUser?.phone,
       avatarUrl: avatarUrl || existingUser?.avatarUrl,

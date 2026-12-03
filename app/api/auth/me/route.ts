@@ -1,18 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { requireAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const userId = searchParams.get('userId');
+  const requestedUserId = searchParams.get('userId');
 
-  if (!userId) {
-    return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
+  const session = await requireAuthenticatedUser(req, requestedUserId);
+  if (!session.authorized || !session.userId) {
+    return unauthorizedResponse(session);
   }
 
-  const user = db.getUser(userId);
+  const targetUserId = session.isAdmin && requestedUserId ? requestedUserId : session.userId;
+  const user = db.getUser(targetUserId) || session.user;
   if (!user) {
     return NextResponse.json({ error: 'User not found' }, { status: 404 });
   }
@@ -25,7 +28,8 @@ export async function GET(req: NextRequest) {
       user,
       wallet,
       unreadNotifs,
-      allUsers: db.getUsers(),
+      // Only expose full user roster to authenticated admins
+      ...(session.isAdmin ? { allUsers: db.getUsers() } : {}),
     },
     {
       headers: {
@@ -40,11 +44,13 @@ export async function PUT(req: NextRequest) {
     const body = await req.json();
     const { userId, name, companyName, phone } = body;
 
-    if (!userId) {
-      return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
+    const session = await requireAuthenticatedUser(req, userId);
+    if (!session.authorized || !session.userId) {
+      return unauthorizedResponse(session);
     }
 
-    const updated = db.updateUser(userId, {
+    const targetUserId = session.isAdmin && userId ? userId : session.userId;
+    const updated = db.updateUser(targetUserId, {
       ...(name && { name }),
       ...(companyName !== undefined && { companyName }),
       ...(phone !== undefined && { phone }),

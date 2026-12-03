@@ -185,59 +185,52 @@ export function HomePageClient() {
             Top-rated, trusted and verified local businesses — all in one place.
           </p>
 
-          {/* Unified Hero Search bar - Mobile: Search bar on top, Location selector underneath; Desktop: Single horizontal pill */}
+          {/* Mobile Hero Search Card (exact pixel-match with user reference image) */}
           <form
-            id="hero-search-form"
+            id="hero-search-form-mobile"
             onSubmit={handleSearchSubmit}
-            className="w-full max-w-2xl sm:max-w-3xl flex flex-col gap-2 sm:gap-0 sm:bg-white sm:backdrop-blur-xl sm:p-1.5 sm:rounded-full sm:shadow-2xl sm:flex-row sm:items-center sm:border sm:border-neutral-100"
+            className="sm:hidden w-full max-w-md bg-white rounded-3xl p-3.5 shadow-2xl border border-neutral-100/90 flex flex-col gap-2.5"
           >
-            {/* 1. Search Input Pill (with Mobile Search Button) */}
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0">
-              <div className="flex items-center gap-2 px-3 sm:px-3.5 py-2.5 sm:py-2 flex-1 min-w-0 bg-white rounded-xl sm:rounded-full border border-neutral-200/80 shadow-md sm:shadow-none sm:border-0">
-                <Search className="w-4 h-4 text-neutral-400 shrink-0" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search hotels, restaurants, hospitals..."
-                  className="w-full text-xs sm:text-sm text-neutral-800 placeholder:text-neutral-400 bg-transparent border-0 focus:outline-none min-w-0"
-                />
+            {/* Row 1: Search Input */}
+            <div className="flex items-center gap-2.5 bg-[#f8fafd] border border-slate-200/70 rounded-2xl px-3 py-2">
+              <div className="w-8 h-8 rounded-full bg-blue-50/90 flex items-center justify-center shrink-0">
+                <Search className="w-4 h-4 text-blue-600 stroke-[2.2]" />
               </div>
-
-              {/* Mobile Search Button */}
-              <button
-                type="submit"
-                className="sm:hidden px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-xl text-xs font-bold transition-all shadow-md whitespace-nowrap cursor-pointer flex items-center justify-center gap-1 shrink-0"
-              >
-                <Search className="w-3.5 h-3.5 text-white shrink-0" />
-                <span>Search</span>
-              </button>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search hotels, restaurants, hospitals..."
+                className="w-full text-sm text-neutral-800 placeholder:text-neutral-500 font-normal bg-transparent border-0 focus:outline-none min-w-0"
+              />
             </div>
 
-            {/* 2. City Selector Pill (Placed underneath search bar on mobile, middle pill on desktop) */}
-            <div className="flex items-center justify-between sm:justify-start gap-2 px-3 sm:px-3 py-2 sm:py-2 bg-white/95 sm:bg-transparent rounded-xl sm:rounded-full border border-neutral-200/80 sm:border-l sm:border-neutral-200 sm:border-r-0 sm:border-t-0 sm:border-b-0 shadow-md sm:shadow-none shrink-0">
-              <div className="flex items-center gap-1.5 min-w-0">
+            {/* Subtle Divider */}
+            <div className="border-b border-neutral-100 -mx-1" />
+
+            {/* Row 2: Location Selector */}
+            <div className="relative flex items-center justify-between bg-[#f8fafd] border border-slate-200/70 rounded-2xl px-3 py-2">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <button
                   type="button"
                   onClick={requestCurrentLocation}
                   disabled={isLocLoading}
-                  title="Detect exact GPS location"
-                  className="cursor-pointer shrink-0"
+                  title="Detect GPS location"
+                  className="w-8 h-8 rounded-full bg-blue-50/90 flex items-center justify-center shrink-0 cursor-pointer hover:bg-blue-100/80 transition-colors z-10"
                 >
                   {isLocLoading ? (
-                    <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin text-blue-600" />
+                    <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
                   ) : locSource === 'browser_gps' ? (
-                    <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 fill-emerald-600 shrink-0" />
+                    <MapPin className="w-4 h-4 text-emerald-600 fill-emerald-600 shrink-0" />
                   ) : (
-                    <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-600 fill-blue-600 shrink-0" />
+                    <MapPin className="w-4 h-4 text-blue-600 fill-blue-600 shrink-0" />
                   )}
                 </button>
-                <span className="text-[11px] font-medium text-neutral-500 sm:hidden shrink-0">Location:</span>
-                <div className="relative flex items-center">
+                <div className="relative flex-1 min-w-0">
                   <select
                     value={selectedCity}
                     onChange={(e) => setSelectedCity(e.target.value)}
-                    className="text-xs sm:text-sm font-semibold bg-transparent border-0 focus:outline-none text-neutral-800 cursor-pointer capitalize pr-4 max-w-[150px] sm:max-w-none truncate"
+                    className="w-full text-sm font-semibold text-neutral-900 bg-transparent border-0 focus:outline-none cursor-pointer capitalize pr-6 truncate appearance-none"
                   >
                     {CITIES_DIRECTORY.map((c) => (
                       <option key={c.slug} value={c.slug}>
@@ -245,26 +238,76 @@ export function HomePageClient() {
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="w-3 h-3 text-neutral-500 shrink-0 absolute right-0 pointer-events-none" />
                 </div>
               </div>
+              <ChevronDown className="w-4 h-4 text-neutral-700 stroke-[2.5] shrink-0 pointer-events-none ml-1" />
+            </div>
 
-              {/* Mobile GPS Quick Trigger Button */}
+            {/* Row 3: Blue Search Action Button */}
+            <button
+              type="submit"
+              className="w-full py-3 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-2xl text-sm font-semibold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Search className="w-4 h-4 text-white stroke-[2.5]" />
+              <span>Search</span>
+            </button>
+          </form>
+
+          {/* Desktop Hero Search Bar (Single horizontal pill) */}
+          <form
+            id="hero-search-form"
+            onSubmit={handleSearchSubmit}
+            className="hidden sm:flex w-full max-w-3xl bg-white backdrop-blur-xl p-1.5 rounded-full shadow-2xl items-center border border-neutral-100"
+          >
+            {/* Search Input */}
+            <div className="flex items-center gap-2 px-3.5 py-2 flex-1 min-w-0">
+              <Search className="w-4 h-4 text-neutral-400 shrink-0" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search hotels, restaurants, hospitals..."
+                className="w-full text-sm text-neutral-800 placeholder:text-neutral-400 bg-transparent border-0 focus:outline-none min-w-0"
+              />
+            </div>
+
+            {/* Location Selector */}
+            <div className="flex items-center gap-1.5 px-3 py-2 border-l border-neutral-200 shrink-0">
               <button
                 type="button"
                 onClick={requestCurrentLocation}
                 disabled={isLocLoading}
-                className="sm:hidden text-[11px] font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-50 active:bg-blue-100 shrink-0 cursor-pointer"
+                title="Detect exact GPS location"
+                className="cursor-pointer shrink-0"
               >
-                <Navigation2 className="w-3 h-3" />
-                <span>{isLocLoading ? 'Locating...' : 'Near me'}</span>
+                {isLocLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                ) : locSource === 'browser_gps' ? (
+                  <MapPin className="w-4 h-4 text-emerald-600 fill-emerald-600 shrink-0" />
+                ) : (
+                  <MapPin className="w-4 h-4 text-blue-600 fill-blue-600 shrink-0" />
+                )}
               </button>
+              <div className="relative flex items-center">
+                <select
+                  value={selectedCity}
+                  onChange={(e) => setSelectedCity(e.target.value)}
+                  className="text-sm font-semibold bg-transparent border-0 focus:outline-none text-neutral-800 cursor-pointer capitalize pr-4 truncate"
+                >
+                  {CITIES_DIRECTORY.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-3 h-3 text-neutral-500 shrink-0 absolute right-0 pointer-events-none" />
+              </div>
             </div>
 
-            {/* 3. Desktop Search Action Pill */}
+            {/* Desktop Search Button */}
             <button
               type="submit"
-              className="hidden sm:flex px-6 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-full text-sm font-bold transition-all shadow-md hover:shadow-lg whitespace-nowrap cursor-pointer items-center justify-center gap-1.5 shrink-0"
+              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-full text-sm font-bold transition-all shadow-md hover:shadow-lg whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
             >
               <Search className="w-3.5 h-3.5 text-white shrink-0" />
               <span>Search</span>

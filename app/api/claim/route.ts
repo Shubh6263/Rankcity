@@ -1,10 +1,16 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { requireAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/server-auth';
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    const session = await requireAuthenticatedUser(request);
+    if (!session.authorized || !session.userId) {
+      return unauthorizedResponse(session);
+    }
+
     const body = await request.json();
-    const { businessId, userId, applicantName, phone, email, businessRole, registrationNumber, notes } = body;
+    const { businessId, applicantName, phone, email, businessRole, registrationNumber, notes } = body;
 
     if (!businessId || !applicantName || !phone) {
       return NextResponse.json(
@@ -13,10 +19,21 @@ export async function POST(request: Request) {
       );
     }
 
-    const res = db.claimBusiness(businessId, userId || 'user_guest', {
+    const existing = db.getBusinessById(businessId);
+    if (!existing) {
+      return NextResponse.json({ success: false, error: 'Business listing not found.' }, { status: 404 });
+    }
+    if (existing.claimStatus === 'verified' && existing.ownerId && existing.ownerId !== session.userId && !session.isAdmin) {
+      return NextResponse.json(
+        { success: false, error: 'This business listing has already been claimed and verified by its owner.' },
+        { status: 403 }
+      );
+    }
+
+    const res = db.claimBusiness(businessId, session.userId, {
       applicantName,
       phone,
-      email: email || '',
+      email: email || session.user?.email || '',
       businessRole: businessRole || 'Owner',
       registrationNumber,
       notes,

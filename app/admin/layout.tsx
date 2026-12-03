@@ -19,11 +19,13 @@ import {
   FileCheck,
   MessageSquare,
   Users,
+  Lock,
 } from 'lucide-react';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { currentUser } = useAuth();
+  const { currentUser, isLoaded, isSignedIn } = useAuth();
+  const isAdmin = currentUser.role === 'ADMIN' || currentUser.role === 'SUPER_ADMIN';
 
   const navItems = [
     { label: 'Admin Overview', href: '/admin', icon: LayoutDashboard },
@@ -39,6 +41,43 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { label: 'Categories & Min Bids', href: '/admin/categories', icon: Tag },
     { label: 'Global Settings', href: '/admin/settings', icon: Settings },
   ];
+
+  if (isLoaded && (!isSignedIn || !isAdmin)) {
+    return (
+      <div className="min-h-screen flex flex-col bg-neutral-100 text-neutral-900">
+        <Navbar />
+        <div className="flex-1 flex items-center justify-center px-4 py-16">
+          <div className="max-w-md w-full bg-white rounded-2xl border border-neutral-200 p-8 text-center shadow-sm space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
+              <Lock className="w-6 h-6" />
+            </div>
+            <h1 className="text-xl font-bold text-neutral-900">Admin Access Required</h1>
+            <p className="text-sm text-neutral-600">
+              {!isSignedIn
+                ? 'Please sign in with an administrator account to access the Admin Command Console.'
+                : 'Your account does not have administrator privileges.'}
+            </p>
+            <div className="pt-2 flex justify-center gap-3">
+              <Link
+                href="/"
+                className="px-4 py-2 rounded-xl border border-neutral-200 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
+              >
+                Back to Home
+              </Link>
+              {!isSignedIn && (
+                <Link
+                  href="/sign-in"
+                  className="px-4 py-2 rounded-xl bg-neutral-900 text-white text-sm font-semibold hover:bg-neutral-800"
+                >
+                  Sign In
+                </Link>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-neutral-100 text-neutral-900">

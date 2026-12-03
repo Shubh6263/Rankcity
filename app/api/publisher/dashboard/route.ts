@@ -1,16 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { requireAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const publisherId = searchParams.get('publisherId') || searchParams.get('ownerId');
+  const requestedPublisherId = searchParams.get('publisherId') || searchParams.get('ownerId');
 
-  if (!publisherId) {
-    return NextResponse.json({ error: 'Publisher / Owner ID is required' }, { status: 400 });
+  const session = await requireAuthenticatedUser(req, requestedPublisherId);
+  if (!session.authorized || !session.userId) {
+    return unauthorizedResponse(session);
   }
+
+  const publisherId = session.isAdmin && requestedPublisherId ? requestedPublisherId : session.userId;
 
   const businesses = db.getBusinesses(publisherId);
   const campaigns = db.campaigns.filter((c) => c.publisherId === publisherId);
@@ -61,7 +65,6 @@ export async function GET(req: NextRequest) {
           (cand.status === 'active' || cand.status === 'ACTIVE') &&
           cand.currentRank === 1
       );
-      // Req 8: Never expose competitor maximum bids; use effective bid
       const highestPaise = leader ? leader.effectiveBidPaise : c.effectiveBidPaise;
       const increment = cat?.bidIncrementPaise || db.settings.defaultBidIncrementPaise;
       const minNextPaise = Math.max(highestPaise + increment, cat?.minBidPaise || db.settings.defaultMinBidPaise);
@@ -80,7 +83,7 @@ export async function GET(req: NextRequest) {
       };
     }),
     businesses,
-    websites: businesses, // compatibility alias
+    websites: businesses,
     recentBids: myBids,
     notifications,
   }, {

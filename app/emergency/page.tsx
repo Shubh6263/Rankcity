@@ -9,10 +9,10 @@ import {
 export const metadata: Metadata = {
   title: '24x7 Emergency Services, Hospitals & Helplines Directory | RankCity',
   description:
-    'Instant access to verified 24x7 emergency contacts, police, ambulance, fire control, disaster management, blood banks, and trauma centers across Indore, Bhopal, Mumbai, and India.',
+    'Instant access to verified 24x7 emergency contacts, police, ambulance, fire control, disaster management, blood banks, and trauma centers across Bhopal, Mumbai, Delhi, Bengaluru, and India.',
   keywords: [
-    'emergency numbers indore',
-    'ambulance number indore',
+    'emergency numbers bhopal',
+    'ambulance number bhopal',
     'police helpline madhya pradesh',
     '24x7 hospital helpline',
     'emergency services india',
@@ -66,7 +66,7 @@ export default function EmergencyPage() {
         'Dial 112 for all-in-one emergency response (Police, Fire, Ambulance) across India.',
     },
     {
-      question: 'How do I call an ambulance in Indore or Bhopal?',
+      question: 'How do I call an ambulance in Bhopal or across India?',
       answer:
         'Dial 108 for government emergency ambulance or 102 for maternity and child healthcare transport.',
     },

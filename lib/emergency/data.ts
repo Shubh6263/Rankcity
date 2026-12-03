@@ -19,7 +19,7 @@ export interface EmergencyContact {
   altPhone?: string;
   whatsapp?: string;
   available: string; // e.g. "24x7"
-  city: 'all' | 'indore' | 'bhopal' | 'mumbai' | 'bengaluru' | 'delhi';
+  city: 'all' | 'bhopal' | 'mumbai' | 'bengaluru' | 'delhi';
   cityName: string;
   address?: string;
   description: string;
@@ -28,13 +28,25 @@ export interface EmergencyContact {
   officialSource?: string;
 }
 
-export const QUICK_NATIONAL_HELPLINES = [
+export interface QuickNationalHelpline {
+  number: string;
+  title: string;
+  subtitle: string;
+  color: string;
+  badge: string;
+  borderColor?: string;
+  imageCard?: string;
+}
+
+export const QUICK_NATIONAL_HELPLINES: QuickNationalHelpline[] = [
   {
     number: '112',
     title: 'National Emergency',
     subtitle: 'Police, Fire, Ambulance (All-in-One)',
     color: 'from-rose-600 to-red-600',
     badge: '24x7 Pan-India',
+    borderColor: 'border-red-200/80',
+    imageCard: '/24_7 National Emergency Call Card.png',
   },
   {
     number: '108',
@@ -42,6 +54,8 @@ export const QUICK_NATIONAL_HELPLINES = [
     subtitle: 'Free Emergency Medical & Trauma',
     color: 'from-emerald-600 to-teal-600',
     badge: 'Govt 24x7',
+    borderColor: 'border-emerald-200/80',
+    imageCard: '/108 Ambulance & Medical Emergency Card.png',
   },
   {
     number: '100',
@@ -49,6 +63,8 @@ export const QUICK_NATIONAL_HELPLINES = [
     subtitle: 'Crime, Assault & Immediate Patrol',
     color: 'from-blue-600 to-indigo-600',
     badge: 'Immediate Response',
+    borderColor: 'border-blue-200/80',
+    imageCard: '/Police Control Room Emergency Card.png',
   },
   {
     number: '101',
@@ -56,6 +72,8 @@ export const QUICK_NATIONAL_HELPLINES = [
     subtitle: 'Fire Hazards & Rescue Operations',
     color: 'from-amber-600 to-orange-600',
     badge: 'Fire & Rescue',
+    borderColor: 'border-orange-200/80',
+    imageCard: '/Fire Brigade 101 Emergency Banner.png',
   },
   {
     number: '1091',
@@ -63,6 +81,8 @@ export const QUICK_NATIONAL_HELPLINES = [
     subtitle: 'Safety, Domestic Distress & Harassment',
     color: 'from-purple-600 to-pink-600',
     badge: 'Confidential 24x7',
+    borderColor: 'border-pink-200/80',
+    imageCard: '/Women Helpline 1091 Support Banner.png',
   },
   {
     number: '1930',
@@ -70,6 +90,8 @@ export const QUICK_NATIONAL_HELPLINES = [
     subtitle: 'UPI/Bank Fraud & Cyber Extortion',
     color: 'from-sky-600 to-blue-700',
     badge: 'National Portal',
+    borderColor: 'border-sky-200/80',
+    imageCard: '/1930 Cyber Crime Help Card.png',
   },
 ];
 
@@ -281,207 +303,6 @@ export const EMERGENCY_CONTACTS: EmergencyContact[] = [
     description: 'Toll-free emergency veterinary ambulance for injured stray animals, road accident trauma, and wildlife rescue.',
     priorityScore: 78,
     officialSource: 'Department of Animal Husbandry / PFA',
-  },
-
-  // ==================== INDORE EMERGENCY CONTACTS ====================
-  {
-    id: 'idr-police-cr',
-    name: 'Indore Police Commissionerate Control Room',
-    category: 'police',
-    phone: '0731-2522222',
-    altPhone: '0731-2521111',
-    whatsapp: '7049122222',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    address: 'Police Control Room, Regal Square, South Tukoganj, Indore',
-    description: 'Main Indore police control center for immediate emergency response, patrol car dispatch, and FIR registration.',
-    isUrgentNational: true,
-    priorityScore: 96,
-    officialSource: 'Indore Police',
-  },
-  {
-    id: 'idr-traffic',
-    name: 'Indore Traffic Police Control & Helpline',
-    category: 'road',
-    phone: '0731-2511222',
-    altPhone: '0731-2522111',
-    whatsapp: '7049122222',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    address: 'Traffic Police HQ, Palasia, Indore',
-    description: 'Traffic blockages, highway accidents, crane vehicle towing, and traffic signal emergency reporting in Indore.',
-    priorityScore: 89,
-    officialSource: 'Indore Traffic Police',
-  },
-  {
-    id: 'idr-my-hosp',
-    name: 'MY Hospital (Maharaja Yeshwantrao) Trauma Center',
-    category: 'medical',
-    phone: '0731-2527301',
-    altPhone: '0731-2527302',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    address: 'Sanyogitaganj, South Tukoganj, Indore, MP 452001',
-    description: 'Largest government level-1 trauma and multi-speciality emergency center in Central India with comprehensive casualty services.',
-    isUrgentNational: true,
-    priorityScore: 95,
-    officialSource: 'Govt MGM Medical College',
-  },
-  {
-    id: 'idr-bombay-hosp',
-    name: 'Bombay Hospital Indore — 24x7 Emergency Casualty',
-    category: 'medical',
-    phone: '0731-4771111',
-    altPhone: '0731-4771000',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    address: 'Ring Road, Scheme No 94 C, Vijay Nagar, Indore, MP 452010',
-    description: 'Super-speciality 24-hour cardiac, neurological, stroke, and polytrauma emergency intensive care.',
-    priorityScore: 92,
-    officialSource: 'Bombay Hospital Trust',
-  },
-  {
-    id: 'idr-medanta',
-    name: 'Medanta Hospital Indore Emergency Care',
-    category: 'medical',
-    phone: '0731-7115555',
-    altPhone: '1068',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    address: 'Sector B, Scheme No 54, PU4, Commercial Area, Vijay Nagar, Indore',
-    description: 'Accredited high-end tertiary emergency, critical care fleet, and advanced life support (ALS) ambulances.',
-    priorityScore: 91,
-    officialSource: 'Medanta Indore',
-  },
-  {
-    id: 'idr-choithram',
-    name: 'Choithram Hospital & Research Centre Emergency',
-    category: 'medical',
-    phone: '0731-2474444',
-    altPhone: '0731-2362491',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    address: 'Manik Bagh Road, Indore, MP 452014',
-    description: 'Full-fledged 24x7 emergency medical ward, burn unit, pediatric trauma, and dialysis emergency.',
-    priorityScore: 90,
-    officialSource: 'Choithram Foundation',
-  },
-  {
-    id: 'idr-redcross-blood',
-    name: 'Indore Red Cross Society Blood Bank (24x7)',
-    category: 'blood',
-    phone: '0731-2542121',
-    altPhone: '0731-2533033',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    address: 'Near GPO, Main Road, Indore, MP 452001',
-    description: 'Centralised blood donor registry, platelet separation, PRBC, and emergency plasma supply across Indore.',
-    isUrgentNational: true,
-    priorityScore: 93,
-    officialSource: 'Indian Red Cross Society',
-  },
-  {
-    id: 'idr-model-blood',
-    name: 'Model Blood Bank — MY Hospital Campus',
-    category: 'blood',
-    phone: '0731-2527301',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    address: 'MY Hospital Campus, AB Road, Indore',
-    description: 'Government 24-hour certified blood transfusion unit providing round-the-clock emergency blood units.',
-    priorityScore: 89,
-    officialSource: 'MGM Medical College',
-  },
-  {
-    id: 'idr-imc',
-    name: 'Indore Municipal Corporation (IMC) Disaster Control',
-    category: 'civic_utility',
-    phone: '0731-2535555',
-    altPhone: '1800-233-5555',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    address: 'Nagar Nigam Head Office, Narayan Singhal Marg, Indore',
-    description: 'Helpline for water line bursts, storm water waterlogging, road cave-ins, and building collapses.',
-    priorityScore: 88,
-    officialSource: 'IMC Indore',
-  },
-  {
-    id: 'idr-mppkvvcl',
-    name: 'MPPKVVCL Electricity Breakdown Helpline (Indore)',
-    category: 'civic_utility',
-    phone: '1912',
-    altPhone: '0731-2443000',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    address: 'West Discom HQ, Pologround, Indore',
-    description: '24-hour reporting for transformer short-circuits, electric shocks, fallen wires, and prolonged power outages.',
-    priorityScore: 87,
-    officialSource: 'MP West Discom',
-  },
-  {
-    id: 'idr-fire',
-    name: 'Indore Fire Brigade Main Control',
-    category: 'fire',
-    phone: '0731-2540101',
-    altPhone: '101',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    address: 'Fire Station, Mhow Naka & Palasia, Indore',
-    description: 'Indore municipal fire tenders, foam crash tenders, and hydraulic sky-lift emergency rescue squad.',
-    priorityScore: 94,
-    officialSource: 'MP Fire Services',
-  },
-  {
-    id: 'idr-pfa-animal',
-    name: 'People For Animals (PFA) Indore & Animal Ambulance',
-    category: 'animal',
-    phone: '+91 98260 55111',
-    altPhone: '+91 98263 12111',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    address: 'Near Bicholi Mardana, By-pass Road, Indore',
-    description: 'Emergency vehicle dispatch for injured cows, street dogs, birds, and animals requiring immediate vet care.',
-    priorityScore: 84,
-    officialSource: 'PFA Indore',
-  },
-  {
-    id: 'idr-snake',
-    name: 'Snake Rescue & Venomous Reptile Squad Indore',
-    category: 'animal',
-    phone: '+91 98260 83333',
-    altPhone: '+91 94250 55222',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    description: 'Expert forest-department verified snake catchers for residential complexes, offices, and farmhouses in Indore.',
-    priorityScore: 83,
-    officialSource: 'Forest Dept Volunteer Squad',
-  },
-  {
-    id: 'idr-collector',
-    name: 'Indore District Collector Control Room',
-    category: 'police',
-    phone: '0731-2449111',
-    altPhone: '0731-2449112',
-    available: '24x7',
-    city: 'indore',
-    cityName: 'Indore, MP',
-    address: 'Collectorate Office, Moti Tabela, Indore',
-    description: 'District administrative disaster coordination, law & order, and relief monitoring center.',
-    priorityScore: 86,
-    officialSource: 'District Magistrate Office',
   },
 
   // ==================== BHOPAL EMERGENCY CONTACTS ====================
@@ -1029,7 +850,7 @@ export function filterEmergencyContacts(params: {
 
   return EMERGENCY_CONTACTS.filter((item) => {
     // City matching: If city filter is 'all', show all.
-    // If a specific city is chosen (e.g. 'indore'), show both pan-India ('all') AND the chosen city items.
+    // If a specific city is chosen (e.g. 'bhopal'), show both pan-India ('all') AND the chosen city items.
     if (normalizedCity && normalizedCity !== 'all') {
       const matchCity = item.city === 'all' || item.city === normalizedCity;
       if (!matchCity) return false;
