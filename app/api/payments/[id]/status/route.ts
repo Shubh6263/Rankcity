@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { persistPaymentRequest } from '@/lib/db/supabaseSync';
 import { getYoupiPaymentStatus } from '@/lib/youpi';
 import { requireAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/server-auth';
 
@@ -62,6 +63,17 @@ export async function GET(
 
           // Reload updated payment
           payment = db.getPaymentById(payment.id)!;
+        } else if (
+          youpi &&
+          payment.status === 'PAYMENT_PENDING' &&
+          (youpi.status === 'EXPIRED' ||
+            youpi.status === 'CANCELLED' ||
+            youpi.status === 'FAILED' ||
+            youpi.internalStatus === 'EXPIRED')
+        ) {
+          payment.status = youpi.status === 'EXPIRED' || youpi.internalStatus === 'EXPIRED' ? 'EXPIRED' : 'PAYMENT_REJECTED';
+          payment.updatedAt = new Date().toISOString();
+          persistPaymentRequest(payment);
         }
       } catch {
         // YouPI gateway call silent fallback

@@ -56,12 +56,17 @@ export async function POST(req: NextRequest) {
     payResult.payment.updatedAt = new Date().toISOString();
     persistPaymentRequest(payResult.payment);
 
+    const expiresAt =
+      youpiSession.expiresAt ||
+      new Date(Date.now() + 5 * 60 * 1000).toISOString();
+
     return NextResponse.json(
       {
         success: true,
         paymentId: payResult.payment.id,
         sessionId: youpiSession.paymentId || youpiSession.id || youpiSession.sessionId,
         checkoutUrl: youpiSession.checkoutUrl,
+        expiresAt,
         session: youpiSession,
       },
       {
